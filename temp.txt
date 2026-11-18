@@ -1,0 +1,5 @@
+Tenure	Max amount to pass FOIR	Max amount to also pass stress test
+15 years	₹29,18,284	₹23,39,766
+20 years	₹33,11,446	₹25,90,572
+25 years	₹35,68,869	₹27,39,277
+30 years	₹37,37,417	₹28,27,445

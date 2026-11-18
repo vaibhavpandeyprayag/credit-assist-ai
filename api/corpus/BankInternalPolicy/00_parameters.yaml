@@ -1,0 +1,279 @@
+# 00_parameters.yaml - Single source of truth for Swadeshi Bank Credit Assist AI PoC corpus
+# All numeric values referenced in policy documents must appear here.
+# Values marked as "bank policy" are illustrative internal thresholds, not RBI-mandated figures.
+
+global:
+  rllr_placeholder_pct: 8.50
+  processing_fee_pct:
+    home: 0.35
+    pl: 1.00
+    msme: 0.50
+  processing_fee_cap_inr:
+    home: 15000
+    pl: null  # no cap stated
+    msme: 100000
+  score_bands:
+    approve_min: 700
+    refer_min: 650
+    refer_max: 699
+    reject_below: 650
+  bureau_hygiene:
+    no_dpd_30plus_months: 12
+    disallow_status: ["written-off", "settled", "suit-filed"]
+
+home_loan:
+  age_min_years: 21
+  age_max_salaried_years: 60
+  age_max_self_employed_years: 65
+  age_at_maturity_max_years: 70
+  min_nmi_inr: 25000
+  experience_salaried_total_years_min: 2
+  experience_salaried_current_years_min: 1
+  experience_self_employed_vintage_years_min: 3
+  amount_min_inr: 500000   # 5 lakh
+  amount_max_inr: 50000000 # 5 crore
+  tenure_max_years: 30
+  ltv_slabs_pct:
+    - max_property_value_inr: 3000000   # <=30L
+      ltv_max_pct: 90
+    - max_property_value_inr: 7500000   # 30-75L
+      ltv_max_pct: 80
+    - max_property_value_inr: null      # >75L
+      ltv_max_pct: 75
+  foir_slabs_pct:
+    - nmi_max_inr: 50000
+      foir_max_pct: 50
+    - nmi_max_inr: 100000
+      foir_max_pct: 55
+    - nmi_max_inr: null
+      foir_max_pct: 60
+  stress_test:
+    rate_increase_pct: 2.00
+    income_reduction_pct: 10.00
+  income_inclusion_pct:
+    variable_pay: 70
+    rental: 70
+    other: 50
+  credit_card_obligation_pct_of_outstanding: 5
+  product_spread_pct: 0.00
+
+personal_loan:
+  age_min_years: 21
+  age_max_salaried_years: 58
+  salaried_only: true
+  min_nmi_inr:
+    govt_psu: 20000
+    corp_a: 25000
+    corp_b_c: 30000
+  amount_min_inr: 50000     # 50k
+  amount_max_inr: 2500000   # 25L
+  amount_max_multiple_of_nmi: 20
+  tenure_min_months: 12
+  tenure_max_months: 84
+  foir_max_pct: 50
+  min_score:
+    default: 700
+    corp_c: 725
+  product_spread_pct: 3.00
+  employer_categories: ["Govt/PSU", "Corp A", "Corp B", "Corp C"]
+
+msme_wc:
+  vintage_min_years: 3
+  min_turnover_inr: 10000000 # 1 Cr
+  promoter_score_min: 700
+  cmr_allowed: [1, 2, 3, 4, 5]
+  current_ratio_min: 1.33
+  tol_tnw_max: 3.00
+  dscr_min: 1.25
+  icr_min: 1.50
+  turnover_method:
+    applicable_limit_max_inr: 50000000 # <=5Cr
+    projected_turnover_pct: 25
+    bank_limit_pct_of_turnover: 20
+    promoter_margin_pct_of_turnover: 5
+  mpbf_method_ii:
+    applicable_above_limit_inr: 50000000 # >5Cr
+    ca_financing_pct: 75  # MPBF Method II = (75% of CA) - OCL
+  margins_pct:
+    stock: 25
+    debtor: 30
+  debtor_ageing_cutoff_days: 90
+  utilization_expected_pct:
+    min: 40
+    max: 90
+  inward_cheque_bounces_max_6m: 2
+  gst_itr_tolerance_pct: 10
+  bank_credits_to_gst_turnover_ratio:
+    min: 0.80
+    max: 1.20
+  cash_deposit_ratio_flag_pct: 30
+  collateral_coverage_min_x: 1.00
+  collateral_waiver: "CGTMSE cover"
+  stock_audit_threshold_inr: 50000000 # above 5Cr
+  product_spread_pct: 1.00
+
+rating:
+  score_range: [300, 900]
+  grades:
+    - grade: CR1
+      min_score: 800
+      max_score: 900
+      pd_band: "Low"
+      decision: "approve"
+    - grade: CR2
+      min_score: 750
+      max_score: 799
+      pd_band: "Low-Moderate"
+      decision: "approve"
+    - grade: CR3
+      min_score: 700
+      max_score: 749
+      pd_band: "Moderate"
+      decision: "approve"
+    - grade: CR4
+      min_score: 650
+      max_score: 699
+      pd_band: "Moderate-High"
+      decision: "refer"
+    - grade: CR5
+      min_score: 600
+      max_score: 649
+      pd_band: "High"
+      decision: "refer"
+    - grade: CR6
+      min_score: 550
+      max_score: 599
+      pd_band: "Very High"
+      decision: "refer"
+    - grade: CR7
+      min_score: 500
+      max_score: 549
+      pd_band: "Elevated"
+      decision: "decline"
+    - grade: CR8
+      min_score: 300
+      max_score: 499
+      pd_band: "Highest"
+      decision: "decline"
+  risk_spread_over_rllr_pct:
+    CR1: 0.00
+    CR2: 0.25
+    CR3: 0.50
+    CR4: 1.00
+    CR5: 1.75
+    CR6: 2.50
+  final_rate_formula: "RLLR + product spread + risk spread"
+  scorecard_weights_pct:
+    retail_home: [30, 25, 20, 15, 10]
+    retail_personal: [35, 30, 20, 15]
+    msme_wc: [25, 30, 25, 20]
+
+dop:
+  retail:
+    - authority: "Branch Head"
+      max_amount_inr: 5000000   # <=50L
+    - authority: "Zonal Head"
+      max_amount_inr: 30000000  # <=3Cr
+    - authority: "Head Office"
+      max_amount_inr: null      # above
+  msme:
+    - authority: "Branch"
+      max_amount_inr: 10000000   # <=1Cr
+    - authority: "Regional"
+      max_amount_inr: 100000000  # <=10Cr
+    - authority: "Zonal"
+      max_amount_inr: 250000000  # <=25Cr
+    - authority: "Head Office"
+      max_amount_inr: null       # above
+  maker_checker_mandatory: true
+
+analysis:
+  bank_statement_window_months:
+    salaried: 6
+    self_employed: 12
+    msme: 12
+  salary_credit_consistency_tolerance_pct: 10
+  round_tripping:
+    amount_tolerance_pct: 2
+    window_days: 3
+  credit_spike:
+    last_days: 30
+    multiple_of_monthly_average: 2
+  emi_detection_tolerance_pct: 5
+
+stressed_assets:
+  sma0_upto_days: 30
+  sma1_from_days: 31
+  sma1_upto_days: 60
+  sma2_from_days: 61
+  sma2_upto_days: 90
+  npa_overdue_days: 90
+
+governance:
+  pii_masking_required: true
+  human_in_loop_mandatory: true
+  llm_computed_numbers_prohibited: true
+  audit_logging_required: true
+  low_confidence_escalation_required: true
+
+examples:
+  # Values used in worked examples (permitted under "Example" blocks in documents)
+  home_loan_case_1:
+    applicant_age_years: 35
+    nmi_inr: 80000
+    variable_pay_monthly_inr: 10000
+    existing_emi_inr: 5000
+    credit_card_outstanding_inr: 20000
+    property_value_inr: 6000000
+    requested_tenure_years: 20
+    requested_amount_inr: 4000000
+    interest_rate_pct: 8.50
+  pl_case_1:
+    applicant_age_years: 32
+    employer_category: "Corp A"
+    nmi_inr: 45000
+    existing_emi_inr: 3000
+    score: 735
+    requested_amount_inr: 500000
+    requested_tenure_months: 48
+    interest_rate_pct: 12.50
+  msme_turnover_case_1:
+    projected_turnover_inr: 20000000 # 2 Cr
+  msme_mpbf_case_1:
+    current_assets_inr: 90000000
+    other_current_liabilities_inr: 10000000
+    stock_inr: 6000000
+    debtors_inr: 5000000
+    creditors_inr: 1000000
+    existing_limit_inr: 0
+  retail_income_salaried_case:
+    gross_fixed_monthly_inr: 75000
+    variable_pay_avg_monthly_inr: 15000
+  retail_income_sep_case:
+    itr_profit_year1_inr: 1200000
+    itr_profit_year2_inr: 1400000
+    depreciation_year1_inr: 200000
+    depreciation_year2_inr: 220000
+    interest_year1_inr: 100000
+    interest_year2_inr: 120000
+  msme_ratios_case:
+    net_profit_inr: 1500000
+    depreciation_inr: 300000
+    interest_inr: 400000
+    installments_inr: 1000000
+    current_assets_inr: 8000000
+    current_liabilities_inr: 5000000
+    total_outside_liabilities_inr: 12000000
+    tangible_net_worth_inr: 5000000
+    inventory_inr: 3000000
+    debtors_inr: 2500000
+    creditors_inr: 1500000
+    sales_inr: 20000000
+    cogs_inr: 14000000
+  msme_dscr_case:
+    pat_inr: 1200000
+    depreciation_inr: 300000
+    interest_inr: 500000
+    principal_repayment_inr: 800000
+    interest_obligation_inr: 500000
+    lease_rentals_inr: 0

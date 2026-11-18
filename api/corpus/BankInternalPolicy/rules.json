@@ -1,0 +1,468 @@
+{
+  "rules": [
+    {
+      "product": "all",
+      "rule_id": "global.score.approve_min",
+      "operator": ">=",
+      "value": 700,
+      "source_clause": "P05-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "all",
+      "rule_id": "global.score.refer_min",
+      "operator": ">=",
+      "value": 650,
+      "source_clause": "P05-4.2",
+      "severity": "refer"
+    },
+    {
+      "product": "all",
+      "rule_id": "global.score.reject_below",
+      "operator": "<",
+      "value": 650,
+      "source_clause": "P05-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "all",
+      "rule_id": "global.bureau.no_dpd_30plus_months",
+      "operator": "<=",
+      "value": 12,
+      "source_clause": "P05-6.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.age.min",
+      "operator": ">=",
+      "value": 21,
+      "source_clause": "P01-4.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.age.max_salaried",
+      "operator": "<=",
+      "value": 60,
+      "source_clause": "P01-4.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.age.max_self_employed",
+      "operator": "<=",
+      "value": 65,
+      "source_clause": "P01-4.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.age_at_maturity.max",
+      "operator": "<=",
+      "value": 70,
+      "source_clause": "P01-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.nmi.min",
+      "operator": ">=",
+      "value": 25000,
+      "source_clause": "P01-4.3",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.amount.min",
+      "operator": ">=",
+      "value": 500000,
+      "source_clause": "P01-4.5",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.amount.max",
+      "operator": "<=",
+      "value": 50000000,
+      "source_clause": "P01-4.5",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.tenure.max_years",
+      "operator": "<=",
+      "value": 30,
+      "source_clause": "P01-4.6",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.experience.salaried_total_min_years",
+      "operator": ">=",
+      "value": 2,
+      "source_clause": "P01-4.4",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.experience.salaried_current_min_years",
+      "operator": ">=",
+      "value": 1,
+      "source_clause": "P01-4.4",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.experience.self_employed_vintage_min_years",
+      "operator": ">=",
+      "value": 3,
+      "source_clause": "P01-4.4",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.ltv.max.upto_30L_pct",
+      "operator": "<=",
+      "value": 90,
+      "source_clause": "P01-5.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.ltv.max.30L_to_75L_pct",
+      "operator": "<=",
+      "value": 80,
+      "source_clause": "P01-5.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.ltv.max.above_75L_pct",
+      "operator": "<=",
+      "value": 75,
+      "source_clause": "P01-5.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.foir.max.nmi_upto_50k_pct",
+      "operator": "<=",
+      "value": 50,
+      "source_clause": "P01-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.foir.max.nmi_50k_to_1L_pct",
+      "operator": "<=",
+      "value": 55,
+      "source_clause": "P01-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.foir.max.nmi_above_1L_pct",
+      "operator": "<=",
+      "value": 60,
+      "source_clause": "P01-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.stress.rate_increase_pct",
+      "operator": "+",
+      "value": 2.0,
+      "source_clause": "P01-9.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_home",
+      "rule_id": "home.stress.income_reduction_pct",
+      "operator": "-",
+      "value": 10.0,
+      "source_clause": "P01-9.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.age.min",
+      "operator": ">=",
+      "value": 21,
+      "source_clause": "P02-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.age.max_salaried",
+      "operator": "<=",
+      "value": 58,
+      "source_clause": "P02-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.nmi.min.govt_psu",
+      "operator": ">=",
+      "value": 20000,
+      "source_clause": "P02-4.3",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.nmi.min.corp_a",
+      "operator": ">=",
+      "value": 25000,
+      "source_clause": "P02-4.3",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.nmi.min.corp_b_c",
+      "operator": ">=",
+      "value": 30000,
+      "source_clause": "P02-4.3",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.amount.min",
+      "operator": ">=",
+      "value": 50000,
+      "source_clause": "P02-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.amount.max",
+      "operator": "<=",
+      "value": 2500000,
+      "source_clause": "P02-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.amount.max_multiple_of_nmi",
+      "operator": "<=",
+      "value": 20,
+      "source_clause": "P02-5.2",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.tenure.min_months",
+      "operator": ">=",
+      "value": 12,
+      "source_clause": "P02-5.3",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.tenure.max_months",
+      "operator": "<=",
+      "value": 84,
+      "source_clause": "P02-5.3",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.foir.max_pct",
+      "operator": "<=",
+      "value": 50,
+      "source_clause": "P02-5.4",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.score.min.default",
+      "operator": ">=",
+      "value": 700,
+      "source_clause": "P02-4.5",
+      "severity": "hard"
+    },
+    {
+      "product": "retail_pl",
+      "rule_id": "pl.score.min.corp_c",
+      "operator": ">=",
+      "value": 725,
+      "source_clause": "P02-4.5",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.vintage.min_years",
+      "operator": ">=",
+      "value": 3,
+      "source_clause": "P03-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.turnover.min",
+      "operator": ">=",
+      "value": 10000000,
+      "source_clause": "P03-4.3",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.promoter_score.min",
+      "operator": ">=",
+      "value": 700,
+      "source_clause": "P03-4.4",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.current_ratio.min",
+      "operator": ">=",
+      "value": 1.33,
+      "source_clause": "P03-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.tol_tnw.max",
+      "operator": "<=",
+      "value": 3.0,
+      "source_clause": "P03-5.1",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.dscr.min",
+      "operator": ">=",
+      "value": 1.25,
+      "source_clause": "P03-5.2",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.icr.min",
+      "operator": ">=",
+      "value": 1.5,
+      "source_clause": "P03-5.2",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.gst_itr_tolerance_pct",
+      "operator": "+/-",
+      "value": 10,
+      "source_clause": "P03-5.3",
+      "severity": "refer"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.bank_credits_to_gst_turnover_ratio.min",
+      "operator": ">=",
+      "value": 0.8,
+      "source_clause": "P03-5.4",
+      "severity": "refer"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.bank_credits_to_gst_turnover_ratio.max",
+      "operator": "<=",
+      "value": 1.2,
+      "source_clause": "P03-5.4",
+      "severity": "refer"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.cash_deposit_ratio.flag_pct",
+      "operator": ">",
+      "value": 30,
+      "source_clause": "P03-5.4",
+      "severity": "refer"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.inward_cheque_bounces.max_6m",
+      "operator": "<=",
+      "value": 2,
+      "source_clause": "P03-4.5",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.collateral_coverage.min_x",
+      "operator": ">=",
+      "value": 1.0,
+      "source_clause": "P03-7.5",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.stock_audit.threshold",
+      "operator": ">",
+      "value": 50000000,
+      "source_clause": "P03-7.6",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.margin.stock_pct",
+      "operator": "=",
+      "value": 25,
+      "source_clause": "P03-7.1",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.margin.debtor_pct",
+      "operator": "=",
+      "value": 30,
+      "source_clause": "P03-7.1",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.debtor_ageing_cutoff_days",
+      "operator": "<=",
+      "value": 90,
+      "source_clause": "P03-7.2",
+      "severity": "hard"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.utilization.expected_min_pct",
+      "operator": ">=",
+      "value": 40,
+      "source_clause": "P03-5.5",
+      "severity": "refer"
+    },
+    {
+      "product": "msme_wc",
+      "rule_id": "msme.utilization.expected_max_pct",
+      "operator": "<=",
+      "value": 90,
+      "source_clause": "P03-5.5",
+      "severity": "refer"
+    },
+    {
+      "product": "all",
+      "rule_id": "rating.grade.CR1.min_score",
+      "operator": ">=",
+      "value": 800,
+      "source_clause": "P05-4.1",
+      "severity": "hard"
+    },
+    {
+      "product": "all",
+      "rule_id": "rating.grade.CR7.decline_band_min",
+      "operator": ">=",
+      "value": 500,
+      "source_clause": "P05-4.2",
+      "severity": "hard"
+    },
+    {
+      "product": "all",
+      "rule_id": "rating.grade.CR8.max_score",
+      "operator": "<=",
+      "value": 499,
+      "source_clause": "P05-4.2",
+      "severity": "hard"
+    }
+  ]
+}

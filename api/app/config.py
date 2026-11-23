@@ -1,57 +1,94 @@
-from pydantic import Field
+"""All configuration, read from environment variables / .env (see .env.example)."""
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+API_ROOT = Path(__file__).resolve().parents[1]  # assist/api
+PROJECT_ROOT = API_ROOT.parent  # assist
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=API_ROOT / ".env", extra="ignore")
 
-    app_env: str = "development"
-    host: str = "0.0.0.0"
-    port: int = 8000
-    cors_origins: list[str] = ["http://localhost:5173"]
-    corpus_dir: str = "corpus/BankInternalPolicy"  # relative to the api folder
-    corpus_first: int = 1  # index P01...
-    corpus_last: int = 16  # ...to P16 (lettered parts like P04a/P04b included)
-    chats_collection: str = "chats"
-    products_collection: str = "products"  # product master (scripts/seed_products.py)
-    application_master_collection: str = "application_master"  # one document per submitted application
-    application_lifecycle_collection: str = "application_lifecycle"  # its full record: inputs, extraction, eligibility, events
-    counters_collection: str = "counters"  # sequence numbers (application numbers)
+    # --- service ---
+    cors_origins: list[str] = ["http://localhost:5174"]
 
-    # PDF chunking
-    chunk_min_tokens: int = 100  # smaller units are merged with a neighbour
-    chunk_max_tokens: int = 400  # target ceiling for a chunk body
-    chunk_hard_max_tokens: int = 500  # ceiling for atomic units (a table + caption)
-    chunk_overlap_tokens: int = 50  # only used when one paragraph must be cut mid-text
-    chunk_table_row_sentences: bool = True  # add "row: column = value" lines after tables
-    chunk_max_row_sentence_rows: int = 40
-    chunk_furniture_min_pages: int = 3  # header/footer removal needs at least this many pages
-    chunk_furniture_page_share: float = 0.6  # short block on >= this share of pages = furniture
-    chunk_furniture_max_words: int = 20
-    chunk_pseudo_heading_max_words: int = 15  # bold-only line up to this long = sub-heading
-
+    # --- MongoDB Atlas ---
     mongodb_uri: str
     mongodb_dbname: str
 
-    # OpenAI (used by the Document Agent for extraction)
+    # --- OpenAI (chat) and embeddings (any OpenAI-compatible endpoint) ---
     openai_api_key: str
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str
     openai_timeout_seconds: float = 120
+    embedding_api_key: str | None = None  # falls back to OPENAI_API_KEY
+    embedding_base_url: str | None = None  # falls back to OpenAI
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dimensions: int = 1536
 
-    # Document extraction (A1 Orchestrator + A2 Document Agent)
-    extraction_max_pages: int = Field(default=20, gt=0)  # pages read per file
-    extraction_ocr_min_chars: int = 40  # a PDF page with less text than this is OCR'd
-    extraction_ocr_dpi: int = 200  # page render resolution for OCR
-    extraction_max_llm_chars: int = 60000  # document text sent to the LLM per file
-    extraction_concurrency: int = Field(default=4, gt=0)  # documents processed at the same time
-    extraction_max_total_mb: int = Field(default=100, gt=0)  # all uploads in one run
-    extraction_retry_low_confidence: bool = True  # A1 re-runs weak results once with OCR forced
-    photo_min_side_px: int = 300  # photograph quality check
+    # --- policy corpus and retrieval ---
+    policy_dir: str = "/api/corpus/IndexedPolicyDocs/"
+    vector_index: str = "policy_chunks_vector"
+    search_index: str = "policy_chunks_search"
+    retrieval_top_k: int = 8
+    retrieval_min_score: float = 0.86
 
-    # Auth: signed JWT bearer tokens
-    jwt_secret: str = Field(min_length=32)  # required; keep private
-    auth_token_ttl_minutes: int = Field(default=180, gt=0)  # 3-hour login session
-    auth_issuer: str = "credit-assist-api"
+    # --- analysis policy corpus (underwriter analytics); indexed like the bank policy, in its own collection ---
+    analysis_policy_dir: str = "/api/corpus/AnalysisPolicyDocs/"
+    analysis_vector_index: str = "analysis_chunks_vector"
+    # Empty: vector search only. Atlas free tier (M0) allows 3 search indexes per cluster and the bank policy
+    # uses 2; on a larger tier set e.g. "analysis_chunks_search" for hybrid search like the bank policy.
+    analysis_search_index: str = ""
+    analysis_top_k: int = 10
+    # Bank-policy chunks the analytics chat retrieves per search (one for the question, one for the
+    # rule and clause IDs the retrieved guide passages cite).
+    analytics_bank_policy_top_k: int = 8
+
+    # --- sign-in (signed bearer tokens) ---
+    jwt_secret: str | None = None  # unset: a random secret per process, so sign-ins end on restart
+    auth_token_ttl_minutes: int = 480
+
+    # --- workflow thresholds ---
+    classify_confidence: float = 0.85
+    extract_confidence: float = 0.80
+    max_concurrency: int = 5
+
+    # --- chunk_pdf (existing chunker) ---
+    chunk_min_tokens: int = 100
+    chunk_max_tokens: int = 400
+    chunk_hard_max_tokens: int = 500
+    chunk_overlap_tokens: int = 50
+    chunk_table_row_sentences: bool = True
+    chunk_max_row_sentence_rows: int = 40
+    chunk_furniture_min_pages: int = 3
+    chunk_furniture_page_share: float = 0.6
+    chunk_furniture_max_words: int = 20
+    chunk_pseudo_heading_max_words: int = 15
+
+    @property
+    def policy_path(self) -> Path:
+        """POLICY_DIR as given; a path like /api/corpus/... that does not exist on this machine is read
+        relative to the project root (assist/), i.e. assist/api/corpus/IndexedPolicyDocs."""
+        return _resolve(self.policy_dir)
+
+    @property
+    def analysis_policy_path(self) -> Path:
+        """ANALYSIS_POLICY_DIR, resolved the same way as POLICY_DIR."""
+        return _resolve(self.analysis_policy_dir)
+
+
+def _resolve(directory: str) -> Path:
+    p = Path(directory)
+    if p.is_dir():
+        return p
+    for base in (PROJECT_ROOT, API_ROOT):
+        candidate = base / directory.lstrip("/\\")
+        if candidate.is_dir():
+            return candidate
+    return p
 
 
 settings = Settings()
+
+CACHE_DIR = API_ROOT / ".cache"
+FIXTURES_DIR = API_ROOT / "fixtures"

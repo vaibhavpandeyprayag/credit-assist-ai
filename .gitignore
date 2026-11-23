@@ -4,3 +4,5 @@ dist/
 __pycache__/
 .env
 .env.example
+.cache/
+.pytest_cache/

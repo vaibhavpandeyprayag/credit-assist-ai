@@ -4,9 +4,10 @@ import { SendIcon } from "../icons";
 interface ChatComposerProps {
   onSend: (text: string) => void;
   disabled?: boolean;
+  placeholder?: string;
 }
 
-export default function ChatComposer({ onSend, disabled }: ChatComposerProps) {
+export default function ChatComposer({ onSend, disabled, placeholder = "Type a message..." }: ChatComposerProps) {
   const [value, setValue] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -34,10 +35,10 @@ export default function ChatComposer({ onSend, disabled }: ChatComposerProps) {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto w-full max-w-3xl">
+    <form onSubmit={submit} className="w-full">
       <div className="flex items-end gap-2 rounded-3xl border border-line bg-white p-2 shadow-sm focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
         <label htmlFor="chat-input" className="sr-only">
-          Message Credit Assist AI
+          Message Credit Assist
         </label>
         <textarea
           id="chat-input"
@@ -49,7 +50,7 @@ export default function ChatComposer({ onSend, disabled }: ChatComposerProps) {
             autoGrow();
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Ask about a credit policy..."
+          placeholder={placeholder}
           className="max-h-40 flex-1 resize-none bg-transparent px-3 py-2 text-[15px] text-charcoal placeholder:text-charcoal/40 focus:outline-none"
         />
         <button
@@ -62,7 +63,7 @@ export default function ChatComposer({ onSend, disabled }: ChatComposerProps) {
         </button>
       </div>
       <p className="mt-2 text-center text-xs text-charcoal/60">
-        AI-assisted, human decides. Always verify important details.
+        AI-assisted. An underwriter makes the final decision.
       </p>
     </form>
   );

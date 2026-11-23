@@ -1,0 +1,28 @@
+{
+  "ABCDE1234F": {
+    "bureau_pan": "{applicant_pan}",
+    "bureau_name": "{applicant_name}",
+    "bureau_score": 812,
+    "bureau_emi_inr": 0,
+    "credit_card_outstanding_inr": 0,
+    "dpd_30plus_count_12m": 0,
+    "bureau_status_code": "No adverse status",
+    "cmr_rank": 3,
+    "gst_filing_status": "Regular",
+    "entity_registry_record": "Individual; no business entity record",
+    "adverse_media_result": "No adverse media or sanctions match"
+  },
+  "default": {
+    "bureau_pan": "{applicant_pan}",
+    "bureau_name": "{applicant_name}",
+    "bureau_score": 620,
+    "bureau_emi_inr": 45000,
+    "credit_card_outstanding_inr": 150000,
+    "dpd_30plus_count_12m": 2,
+    "bureau_status_code": "written-off",
+    "cmr_rank": 3,
+    "gst_filing_status": "Regular",
+    "entity_registry_record": "Individual; no business entity record",
+    "adverse_media_result": "No adverse media or sanctions match"
+  }
+}

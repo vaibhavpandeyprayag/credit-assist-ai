@@ -32,9 +32,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from rag import Chunk
-
 from app.config import settings
+from app.rag.models import Chunk
 from app.services.chunking_constants import (
     BOLD_LEAD,
     BOLD_ONLY,

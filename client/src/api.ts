@@ -1,210 +1,206 @@
-import { getToken } from "./auth";
-import { AUTH_EXPIRED_EVENT } from "./events";
-import type {
-  ApplicationList,
-  ApplicationRecord,
-  ChatDetail,
-  ChatSummary,
-  ChunkPreview,
-  DocumentExtraction,
-  EligibilityEvent,
-  ExtractionEvent,
-  Portal,
-  Product,
-  ProductSummary,
-  RagAnswer,
-  Role,
-  SubmitApplicationBody,
-  SubmittedApplication,
-  Session,
-  StoredMessage,
-  Turn,
-} from "./types";
+import { AUTH_EXPIRED_EVENT, getToken } from "./auth/session";
+import type { Action, ApplicationReport, ApplicationRow, DecisionKind, RmDashboard, Role, Session, UploadResult } from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
+export type ChatEvent = { event: string; data: Record<string, unknown> };
+
 /** fetch with the bearer token; network failures become a readable error, aborts pass through. */
-async function send(path: string, init: RequestInit, json: boolean): Promise<{ res: Response; token: string | null }> {
+async function send(path: string, init: RequestInit = {}, offline = "I can't reach the server right now. Please try again."): Promise<Response> {
   const token = getToken();
-  const headers: Record<string, string> = {};
-  if (json && init.body) headers["Content-Type"] = "application/json";
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
-    return { res: await fetch(`${BASE}${path}`, { ...init, headers }), token };
+    return await fetch(`${BASE}${path}`, { ...init, headers });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new Error("Cannot reach the server. Please try again.");
+    throw new Error(offline);
   }
 }
 
-/** Turn an error response into a thrown Error; a rejected token also ends the session. */
-async function fail(res: Response, token: string | null, fallbackError: string): Promise<never> {
+/** Throw the server's message; a rejected token also ends the session. */
+async function readError(res: Response, fallback: string): Promise<never> {
   const body = await res.json().catch(() => null);
-  const detail = typeof body?.detail === "string" ? body.detail : fallbackError;
-  // (A 401 without a token is just a failed login.)
-  if (res.status === 401 && token) window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT, { detail }));
+  const detail = typeof body?.detail === "string" ? body.detail : fallback;
+  if (res.status === 401 && getToken()) window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT, { detail }));
   throw new Error(detail);
 }
 
-/** JSON request with readable errors. */
-async function request<T>(path: string, init: RequestInit, fallbackError: string): Promise<T> {
-  const { res, token } = await send(path, init, true);
-  if (!res.ok) return fail(res, token, fallbackError);
-  if (res.status === 204) return undefined as T; // e.g. DELETE: no body
+async function getJson<T>(path: string, fallback: string, signal?: AbortSignal): Promise<T> {
+  const res = await send(path, { signal });
+  if (!res.ok) return readError(res, fallback);
   return res.json() as Promise<T>;
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
-  method,
-  body: JSON.stringify(body),
-});
-
-// ---------- Auth ----------
+// ---------- sign-in ----------
 interface LoginResponse {
-  username: string;
-  name: string;
-  role: Role;
   access_token: string;
-  token_type: "bearer";
   expires_at: string;
+  user: Session["user"];
 }
 
-export async function login(username: string, password: string, portal: Portal): Promise<Session> {
-  const r = await request<LoginResponse>(
-    "/auth/login",
-    json("POST", { username, password, portal }),
-    "Sign in failed. Please try again.",
-  );
-  return { username: r.username, name: r.name, role: r.role, token: r.access_token, expiresAt: r.expires_at };
+export async function login(username: string, password: string, role: Role): Promise<Session> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, role }),
+    });
+  } catch {
+    throw new Error("I can't reach the server right now. Please try again.");
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : "Sign-in failed. Please try again.");
+  }
+  const r = (await res.json()) as LoginResponse;
+  return { token: r.access_token, expiresAt: r.expires_at, user: r.user };
 }
 
-// ---------- Corpus ----------
-export interface ReindexResult {
-  files: string[];
-  chunks_deleted: number;
-  chats_deleted: number;
-  chunks_ingested: number;
+// ---------- applications ----------
+export const getRmDashboard = (signal?: AbortSignal) =>
+  getJson<RmDashboard>("/rm/dashboard", "Could not load your dashboard.", signal);
+
+export const getRmApplications = (signal?: AbortSignal) =>
+  getJson<{ applications: ApplicationRow[]; count: number }>("/rm/applications", "Could not load your applications.", signal);
+
+export const getUnderwriterQueue = (signal?: AbortSignal) =>
+  getJson<{ applications: ApplicationRow[]; count: number }>("/underwriter/queue", "Could not load the queue.", signal);
+
+export const getApplication = (number: string, signal?: AbortSignal) =>
+  getJson<ApplicationReport>(`/applications/${encodeURIComponent(number)}`, "Could not open this application.", signal);
+
+/** Download an application's report PDF (the request needs the bearer token, so not a plain link). */
+export async function downloadReport(number: string): Promise<void> {
+  const res = await send(`/applications/${encodeURIComponent(number)}/report`);
+  if (!res.ok) return readError(res, "Could not download the report. Please try again.");
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${number}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const reindexCorpus = () =>
-  request<ReindexResult>("/corpus/reindex", { method: "POST" }, "Re-index failed. Please try again.");
+// ---------- underwriter decision ----------
+async function postJson<T>(path: string, body: unknown, fallback: string): Promise<T> {
+  const res = await send(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) return readError(res, fallback);
+  return res.json() as Promise<T>;
+}
 
-// ---------- Chat (the owner comes from the token) ----------
-export const askQuestion = (query: string, history: Turn[], signal?: AbortSignal) =>
-  request<RagAnswer>(
-    "/rag/answer",
-    { ...json("POST", { query, history }), signal },
-    "The assistant could not answer. Please try again.",
-  );
+/** Record approve / revert / reject with its reason; returns the updated report. */
+export const decideApplication = (number: string, decision: DecisionKind, reason: string) =>
+  postJson<ApplicationReport>(`/applications/${encodeURIComponent(number)}/decision`, { decision, reason }, "The decision could not be saved. Please try again.");
 
-export const getChunk = (chunkId: string) =>
-  request<ChunkPreview>(
-    `/rag/chunks/${encodeURIComponent(chunkId)}`,
-    {},
-    "Could not load this passage.",
-  );
+/** An AI-drafted reason for the decision (nothing is recorded). */
+export const draftDecisionReason = (number: string, decision: DecisionKind, note = "") =>
+  postJson<{ reason: string }>(`/applications/${encodeURIComponent(number)}/decision/draft`, { decision, note }, "Could not draft a reason. Please write one.");
 
-export const listChats = () => request<ChatSummary[]>("/chats", {}, "Could not load saved chats.");
-
-export const getChat = (id: string, signal?: AbortSignal) =>
-  request<ChatDetail>(`/chats/${encodeURIComponent(id)}`, { signal }, "Could not open this chat.");
-
-export const createChat = (messages: StoredMessage[]) =>
-  request<ChatSummary>("/chats", json("POST", { messages }), "Could not save the chat.");
-
-export const updateChat = (id: string, messages: StoredMessage[]) =>
-  request<ChatSummary>(
-    `/chats/${encodeURIComponent(id)}`,
-    json("PUT", { messages }),
-    "Could not update the chat.",
-  );
-
-export const renameChat = (id: string, title: string) =>
-  request<ChatSummary>(
-    `/chats/${encodeURIComponent(id)}`,
-    json("PATCH", { title }),
-    "Could not rename the chat.",
-  );
-
-export const deleteChat = (id: string) =>
-  request<void>(`/chats/${encodeURIComponent(id)}`, { method: "DELETE" }, "Could not delete the chat.");
-
-// ---------- Products ----------
-export const listProducts = () =>
-  request<ProductSummary[]>("/products", {}, "Could not load products.");
-
-export const getProduct = (code: string) =>
-  request<Product>(`/products/${encodeURIComponent(code)}`, {}, "Could not load this product.");
-
-// ---------- Document extraction ----------
-/** Upload the documents and stream the Document Agent's results as they arrive. */
-export async function runExtraction(
-  productCode: string,
-  files: Record<string, File[]>,
-  values: Record<string, unknown>,
-  onEvent: (event: ExtractionEvent) => void,
+// ---------- chat ----------
+/** POST /api/chat and read the server-sent events as they arrive. */
+export async function streamChat(
+  sessionId: string,
+  input: { message?: string; action?: Action },
+  onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const body = new FormData();
-  for (const [key, list] of Object.entries(files)) {
-    for (const file of list) body.append(`file:${key}`, file, file.name);
-  }
-  body.append("values", JSON.stringify(values));
-
-  const { res, token } = await send(`/extraction/${encodeURIComponent(productCode)}`, { method: "POST", body, signal }, false);
-  if (!res.ok) return fail(res, token, "Could not start the document check.");
-  await readEvents(res, onEvent);
+  const res = await send(
+    "/chat",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ session_id: sessionId, ...input }),
+      signal,
+    },
+    "I can't reach the server right now. Please check your connection and try again.",
+  );
+  if (!res.ok) return readError(res, "Your message could not be sent. Please try again.");
+  return readEvents(res, onEvent);
 }
 
-/** Read a newline-delimited JSON response, one event per line, as the lines arrive. */
-async function readEvents<E>(res: Response, onEvent: (event: E) => void): Promise<void> {
-  if (!res.body) throw new Error("The server sent no results.");
+/** Read a server-sent event stream, calling onEvent for each event as it arrives. */
+async function readEvents(res: Response, onEvent: (e: ChatEvent) => void): Promise<void> {
+  if (!res.body) throw new Error("The server sent no reply. Please try again.");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
     const { value, done } = await reader.read();
     buffer += decoder.decode(value, { stream: !done });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) if (line.trim()) onEvent(JSON.parse(line) as E);
+    let cut: number;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const raw = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      let event = "message";
+      const data: string[] = [];
+      for (const line of raw.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data.push(line.slice(6));
+      }
+      if (data.length) onEvent({ event, data: JSON.parse(data.join("\n")) });
+    }
     if (done) break;
   }
-  if (buffer.trim()) onEvent(JSON.parse(buffer) as E);
 }
 
-// ---------- Eligibility ----------
-/** Check the application against the policy rules and stream the Policy Agent's steps. */
-export async function checkEligibility(
-  productCode: string,
-  values: Record<string, unknown>,
-  documents: DocumentExtraction[],
-  onEvent: (event: EligibilityEvent) => void,
+/** POST /api/upload: several files at once. */
+export async function uploadFiles(sessionId: string, files: File[]): Promise<UploadResult> {
+  const body = new FormData();
+  body.append("session_id", sessionId);
+  for (const f of files) body.append("files", f, f.name);
+  const res = await send("/upload", { method: "POST", body }, "The upload didn't reach the server. Please check your connection and try again.");
+  if (!res.ok) return readError(res, "The upload failed. Please try again.");
+  return res.json() as Promise<UploadResult>;
+}
+
+export interface ReindexResult {
+  folder: string;
+  files: string[];
+  chunks_deleted: number;
+  chunks_ingested: number;
+}
+
+/** POST /api/corpus/reindex: delete every policy chunk and index all policy PDFs again. */
+export async function reindexCorpus(): Promise<ReindexResult> {
+  const res = await send("/corpus/reindex", { method: "POST" });
+  if (!res.ok) return readError(res, "Re-index failed. Please try again.");
+  return res.json() as Promise<ReindexResult>;
+}
+
+/** POST /api/corpus/analysis/reindex (Underwriters): delete the analysis-policy index and index its PDFs again. */
+export async function reindexAnalysisPolicy(): Promise<ReindexResult> {
+  const res = await send("/corpus/analysis/reindex", { method: "POST" });
+  if (!res.ok) return readError(res, "Re-index failed. Please try again.");
+  return res.json() as Promise<ReindexResult>;
+}
+
+// ---------- analytics chat (Underwriters) ----------
+export interface AnalyticsTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** POST /api/applications/{number}/analytics/chat; the conversation so far is sent with each question. */
+export async function streamAnalytics(
+  number: string,
+  input: { message?: string; action?: Action; history: AnalyticsTurn[] },
+  onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const { res, token } = await send(
-    `/eligibility/${encodeURIComponent(productCode)}`,
-    { ...json("POST", { values, documents }), signal },
-    true,
+  const res = await send(
+    `/applications/${encodeURIComponent(number)}/analytics/chat`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(input),
+      signal,
+    },
+    "I can't reach the server right now. Please check your connection and try again.",
   );
-  if (!res.ok) return fail(res, token, "Could not check eligibility. Please try again.");
-  await readEvents(res, onEvent);
-}
-
-// ---------- Applications ----------
-/** Submit an Eligible or Refer application. The server re-checks eligibility before saving it. */
-export const submitApplication = (body: SubmitApplicationBody) =>
-  request<SubmittedApplication>("/applications", json("POST", body), "Could not submit the application. Please try again.");
-
-export const listApplications = (signal?: AbortSignal) =>
-  request<ApplicationList>("/applications", { signal }, "Could not load the applications.");
-
-export const getApplication = (applicationNo: string, signal?: AbortSignal) =>
-  request<ApplicationRecord>(`/applications/${encodeURIComponent(applicationNo)}`, { signal }, "Could not open this application.");
-
-/** The submitted application as a PDF file. */
-export async function downloadApplicationPdf(applicationNo: string): Promise<Blob> {
-  const { res, token } = await send(`/applications/${encodeURIComponent(applicationNo)}/pdf`, {}, false);
-  if (!res.ok) return fail(res, token, "Could not download the application. Please try again.");
-  return res.blob();
+  if (!res.ok) return readError(res, "Your question could not be sent. Please try again.");
+  return readEvents(res, onEvent);
 }

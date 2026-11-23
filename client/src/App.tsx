@@ -1,125 +1,92 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { clearSession, loadSession, msUntilExpiry, saveSession } from "./auth";
-import SavedChats from "./components/chat/SavedChats";
-import AppShell from "./components/layout/AppShell";
-import ReindexButton from "./components/layout/ReindexButton";
-import { RM_CHAT_PATH } from "./config/chat";
-import { RM_NAV } from "./config/rmNav";
-import { STAFF_HOME, STAFF_NAV } from "./config/staffNav";
-import { AUTH_EXPIRED_EVENT } from "./events";
-import RmChat from "./screens/rm/Chat";
-import RmDashboard from "./screens/rm/Dashboard";
-import RmNewApplication from "./screens/rm/NewApplication";
-import RmLogin from "./screens/RmLogin";
-import StaffLogin from "./screens/StaffLogin";
-import StaffApplicationView from "./screens/staff/ApplicationView";
-import StaffDashboard from "./screens/staff/Dashboard";
-import type { Role, Session } from "./types";
+import type { ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { homeFor, useAuth } from "./auth/AuthContext";
+import { startNewChat } from "./hooks/useAssistant";
+import { reindexAnalysisPolicy } from "./api";
+import { ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon } from "./components/icons";
+import AppShell, { type AccountAction, type NavItem } from "./components/layout/AppShell";
+import ApplicationReportView from "./screens/ApplicationReportView";
+import LoginScreen from "./screens/LoginScreen";
+import ChatScreen from "./screens/rm/ChatScreen";
+import MyApplications from "./screens/rm/MyApplications";
+import RmDashboard from "./screens/rm/RmDashboard";
+import { CHAT_PATH } from "./screens/rm/useNewChat";
+import UnderwriterQueue from "./screens/uw/UnderwriterQueue";
+import type { Role } from "./types";
 
-type Area = "rm" | "staff";
+const RM_NAV: NavItem[] = [
+  { to: "/rm", label: "Dashboard", Icon: GridIcon, end: true },
+  { to: CHAT_PATH, label: "New chat", Icon: ChatPlusIcon, onClick: startNewChat },
+  { to: "/rm/applications", label: "My applications", Icon: ClipboardIcon },
+];
 
-const areaOf = (role: Role): Area => (role === "RM" ? "rm" : "staff");
-const homeOf = (role: Role) => (role === "RM" ? "/rm/dashboard" : STAFF_HOME);
+const UW_NAV: NavItem[] = [{ to: "/uw", label: "Application queue", Icon: InboxIcon }];
 
-const EXPIRED_NOTICE = "Your session has expired. Please sign in again.";
-
-function AppRoutes() {
-  const [session, setSession] = useState<Session | null>(loadSession);
-  const sessionRef = useRef(session);
-  sessionRef.current = session;
-  const navigate = useNavigate();
-
-  function handleLogin(s: Session) {
-    saveSession(s);
-    setSession(s);
-    navigate(homeOf(s.role), { replace: true });
-  }
-
-  /** End the session and go to the right login page, optionally with a message. */
-  const signOut = useCallback(
-    (notice?: string) => {
-      const current = sessionRef.current;
-      if (!current) return; // already signed out (several requests may fail at once)
-      sessionRef.current = null;
-      clearSession();
-      setSession(null);
-      navigate(`/${areaOf(current.role)}/login`, { replace: true, state: notice ? { notice } : null });
+// In the menu that opens from the Underwriter's name.
+const UW_ACCOUNT_ACTIONS: AccountAction[] = [
+  {
+    label: "Re-index analysis policy",
+    busyLabel: "Re-indexing...",
+    Icon: RefreshIcon,
+    confirm:
+      "Re-index the analysis policy?\n\nThis deletes ALL indexed analysis-policy chunks, then reads and indexes every PDF in the analysis policy folder again. The bank policy index is not touched. It takes a minute.",
+    run: async () => {
+      const r = await reindexAnalysisPolicy();
+      return `${r.files.length} PDFs, ${r.chunks_ingested} chunks indexed.`;
     },
-    [navigate],
-  );
+  },
+];
 
-  // Sign out automatically when the 3-hour session runs out...
-  useEffect(() => {
-    if (!session) return;
-    const timer = window.setTimeout(() => signOut(EXPIRED_NOTICE), msUntilExpiry(session));
-    return () => window.clearTimeout(timer);
-  }, [session, signOut]);
+/** Only a signed-in user with this role; anyone else goes to sign-in (or their own home). */
+function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (!user) return <Navigate to={role === "uw" ? "/login?as=uw" : "/login"} replace state={{ from: location.pathname }} />;
+  if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
+  return <>{children}</>;
+}
 
-  // ...or as soon as the API rejects the token (expired, invalid, account disabled).
-  useEffect(() => {
-    const onRejected = (e: Event) => signOut((e as CustomEvent<string>).detail || EXPIRED_NOTICE);
-    window.addEventListener(AUTH_EXPIRED_EVENT, onRejected);
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onRejected);
-  }, [signOut]);
+/** A fresh chat each time "New chat" is chosen (the location state carries a new key). */
+function ChatRoute() {
+  const location = useLocation();
+  const fresh = (location.state as { fresh?: number } | null)?.fresh;
+  return <ChatScreen key={fresh ?? "chat"} />;
+}
 
-  /** Login page: bounce already signed-in users to their own home. */
-  const loginRoute = (page: ReactElement) =>
-    session ? <Navigate to={homeOf(session.role)} replace /> : page;
-
-  /** Protected page: only the matching area's roles may view it. */
-  const protectedRoute = (area: Area, page: (s: Session) => ReactElement) => {
-    if (!session) return <Navigate to={`/${area}/login`} replace />;
-    if (areaOf(session.role) !== area) return <Navigate to={homeOf(session.role)} replace />;
-    return page(session);
-  };
-
-  return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/rm/login" replace />} />
-
-      {/* RM */}
-      <Route path="/rm/login" element={loginRoute(<RmLogin onLogin={handleLogin} />)} />
-      <Route
-        path="/rm"
-        element={protectedRoute("rm", (s) => (
-          <AppShell
-            session={s}
-            navItems={RM_NAV}
-            sidebarContent={<SavedChats basePath={RM_CHAT_PATH} />}
-            sidebarFooter={<ReindexButton />}
-            onSignOut={() => signOut()}
-          />
-        ))}
-      >
-        <Route path="dashboard" element={<RmDashboard />} />
-        <Route path="applications/new" element={<RmNewApplication />} />
-        <Route path="applications/:applicationNo" element={<StaffApplicationView backTo="/rm/dashboard" />} />
-        {/* One route for new and saved chats, so the page stays mounted when a new chat is first saved. */}
-        <Route path="chat/:chatId?" element={<RmChat />} />
-        <Route path="*" element={<Navigate to="/rm/dashboard" replace />} />
-      </Route>
-
-      {/* Staff */}
-      <Route path="/staff/login" element={loginRoute(<StaffLogin onLogin={handleLogin} />)} />
-      <Route
-        path="/staff"
-        element={protectedRoute("staff", (s) => <AppShell session={s} navItems={STAFF_NAV} onSignOut={() => signOut()} />)}
-      >
-        <Route path="dashboard" element={<StaffDashboard />} />
-        <Route path="applications/:applicationNo" element={<StaffApplicationView />} />
-        <Route path="*" element={<Navigate to={STAFF_HOME} replace />} />
-      </Route>
-
-      <Route path="*" element={<Navigate to="/rm/login" replace />} />
-    </Routes>
-  );
+function Home() {
+  const { user } = useAuth();
+  return <Navigate to={user ? homeFor(user.role) : "/login"} replace />;
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <Routes>
+      <Route path="/login" element={<LoginScreen />} />
+      <Route
+        path="/rm"
+        element={
+          <RequireRole role="rm">
+            <AppShell nav={RM_NAV} />
+          </RequireRole>
+        }
+      >
+        <Route index element={<RmDashboard />} />
+        <Route path="chat" element={<ChatRoute />} />
+        <Route path="applications" element={<MyApplications />} />
+        <Route path="applications/:number" element={<ApplicationReportView />} />
+      </Route>
+      <Route
+        path="/uw"
+        element={
+          <RequireRole role="uw">
+            <AppShell nav={UW_NAV} accountActions={UW_ACCOUNT_ACTIONS} />
+          </RequireRole>
+        }
+      >
+        <Route index element={<UnderwriterQueue />} />
+        <Route path="applications/:number" element={<ApplicationReportView />} />
+      </Route>
+      <Route path="*" element={<Home />} />
+    </Routes>
   );
 }

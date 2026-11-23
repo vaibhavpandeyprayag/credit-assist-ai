@@ -1,30 +1,41 @@
+"""Credit Assist API.
+
+    cd assist/api
+    uvicorn app.main:app --port 8001
+"""
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import analytics, applications, auth, chat, corpus, decision, report, upload
 from app.config import settings
-from app.routers import applications, auth, chats, corpus, eligibility, extraction, products, rag
+from app.services import users
 
-app = FastAPI(title="Credit Assist API")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger(__name__)
 
 
-app.include_router(auth.router)
-app.include_router(rag.router)
-app.include_router(corpus.router)
-app.include_router(chats.router)
-app.include_router(products.router)
-app.include_router(extraction.router)
-app.include_router(eligibility.router)
-app.include_router(applications.router)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    try:
+        await asyncio.to_thread(users.ensure_demo_users)  # rm1 / uw1, created when missing
+    except Exception:
+        log.exception("Could not create the demo accounts; sign-in will fail until MongoDB is reachable.")
+    yield
+
+
+app = FastAPI(title="Credit Assist API", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST"],
+                   allow_headers=["*"])
+for r in (auth.router, chat.router, upload.router, applications.router, report.router, corpus.router,
+          analytics.router, decision.router):
+    app.include_router(r)
 
 
 @app.get("/api/health")
-@app.get("/health", include_in_schema=False)  # many tools and probes check this path by default
-def health() -> dict[str, str]:
+def health() -> dict:
     return {"status": "ok"}

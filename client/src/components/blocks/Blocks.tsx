@@ -25,7 +25,7 @@ const STATUS_TONE: Record<string, string> = {
   Fail: "bg-red-50 text-red-700",
   Refer: "bg-amber-50 text-amber-800",
   Unknown: "bg-surface text-charcoal/70",
-  Eligible: "bg-emerald-50 text-emerald-700",
+  Eligible: "bg-primary/10 text-deep",
   "Refer to underwriter": "bg-amber-50 text-amber-800",
   "Not eligible": "bg-red-50 text-red-700",
 };
@@ -43,6 +43,7 @@ function TableBlock({ block }: BlockProps) {
   const statusCol: number | undefined = block.status_column;
   return (
     <div>
+      {block.title && <p className="mb-1.5 text-sm font-semibold text-charcoal">{block.title}</p>}
       <div className="overflow-x-auto rounded-lg border border-line bg-white">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
@@ -516,7 +517,7 @@ function DecisionBlock({ block, active, act }: BlockProps) {
   return (
     <form onSubmit={confirm} className={CARD + " space-y-3 border-l-4 " + (DECISION_EDGE[decision] ?? "")}>
       <label htmlFor={id} className="block text-sm font-semibold text-charcoal">
-        {decision === "approve" ? "Approval note (optional)" : "Reason for the Relationship Manager"}
+        {decision === "approve" ? "Approval summary" : decision === "revert" ? "Remark for the Relationship Manager" : "Reason for the Relationship Manager"}
         {block.reason_required && <span className="text-red-700"> *</span>}
       </label>
       <textarea
@@ -531,7 +532,13 @@ function DecisionBlock({ block, active, act }: BlockProps) {
         maxLength={2000}
         className={INPUT + " resize-y leading-relaxed disabled:bg-surface/60 disabled:text-charcoal/70"}
       />
-      {block.drafted && <p className="text-xs text-charcoal/55">AI-drafted from the application and policy. Check it before you confirm.</p>}
+      {block.drafted && (
+        <p className="text-xs text-charcoal/55">
+          {block.generated
+            ? "Generated from the open items of the application. Check it before you confirm."
+            : "AI-drafted from the application and policy. Check it before you confirm."}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-700">
           {error}
@@ -546,6 +553,60 @@ function DecisionBlock({ block, active, act }: BlockProps) {
           Confirm: {label}
         </button>
         <button type="button" disabled={!active} onClick={() => act({ type: "cancel_decision", label: "Cancel" })} className={BTN}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Confirm letting an open check pass, marked as allowed by the underwriter. The missing value is not filled in;
+ *  the note (editable) is kept with the marker. Nothing changes until Confirm. */
+function AllowanceBlock({ block, active, act }: BlockProps) {
+  const id = useId();
+  const [note, setNote] = useState<string>(block.note ?? "");
+  const needs = (block.needs as string[] | undefined) ?? [];
+
+  function confirm(e: FormEvent) {
+    e.preventDefault();
+    act({ type: "confirm_allow", rule_id: block.rule_id, note: note.trim(), label: `Confirm: allow ${block.rule_id}` });
+  }
+
+  return (
+    <form onSubmit={confirm} className={CARD + " space-y-3 border-l-4 border-l-primary"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xs font-semibold text-deep">{block.rule_id}</span>
+        <span className="text-sm font-semibold text-charcoal">{block.text}</span>
+        <Pill text={block.status} />
+        <span aria-hidden className="text-charcoal/40">→</span>
+        <Pill text="Pass" />
+      </div>
+      {needs.length > 0 && (
+        <p className="text-xs text-charcoal/60">
+          Stays empty in the application: <span className="font-mono">{needs.join(", ")}</span>
+        </p>
+      )}
+      <label htmlFor={id} className="block text-sm font-semibold text-charcoal">
+        Your note (kept with the "allowed by underwriter" marker)
+      </label>
+      <textarea
+        id={id}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        disabled={!active}
+        rows={Math.min(6, Math.max(2, note.split("\n").length + 1))}
+        maxLength={1000}
+        className={INPUT + " resize-y leading-relaxed disabled:bg-surface/60 disabled:text-charcoal/70"}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="submit"
+          disabled={!active}
+          className="rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-deep focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:bg-line"
+        >
+          Confirm: allow {block.rule_id}
+        </button>
+        <button type="button" disabled={!active} onClick={() => act({ type: "cancel_allow", label: "Cancel" })} className={BTN}>
           Cancel
         </button>
       </div>
@@ -570,6 +631,7 @@ const RENDERERS: Record<string, (p: BlockProps) => JSX.Element> = {
   result_card: ResultCard,
   application_card: ApplicationCard,
   decision: DecisionBlock,
+  allowance: AllowanceBlock,
 };
 
 export default function BlockView(props: BlockProps) {

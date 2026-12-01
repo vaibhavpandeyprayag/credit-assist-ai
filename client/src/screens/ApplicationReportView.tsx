@@ -2,11 +2,21 @@ import { useCallback, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { getApplication } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { ArrowRightIcon, ChartIcon, ClipboardIcon } from "../components/icons";
-import { CARD, ErrorNotice, OutcomePill, ReportButton, Skeleton, StatusPill, useLoad } from "../components/ui/common";
+import { ArrowRightIcon, BoltIcon, ChartIcon, ClipboardIcon, ClockIcon } from "../components/icons";
+import { CARD, ErrorNotice, OutcomePill, ReportButton, Skeleton, StatusPill, isDecided, useLoad } from "../components/ui/common";
 import { dateTime, pct } from "../lib/format";
 import Markdown from "../components/chat/Markdown";
-import { STATUS_AWAITING, type ApplicationDecision, type ApplicationReport, type StatementView } from "../types";
+import {
+  STATUS_AWAITING,
+  STATUS_REVERTED,
+  type ApplicationDecision,
+  type ApplicationReport,
+  type FaceMatch,
+  type FaceMatchSide,
+  type RevertView,
+  type StatementView,
+} from "../types";
+import RevertChat from "./rm/RevertChat";
 import AnalyticsChat from "./uw/AnalyticsChat";
 import DecisionControls from "./uw/DecisionControls";
 
@@ -17,11 +27,20 @@ const RULE_TONE: Record<string, string> = {
   Unknown: "bg-surface text-charcoal/70 ring-line",
 };
 
-type TabId = "report" | "analytics";
-const TABS: { id: TabId; label: string; Icon: typeof ClipboardIcon; underwriterOnly?: boolean }[] = [
-  { id: "report", label: "Application Report", Icon: ClipboardIcon },
-  { id: "analytics", label: "Analytics", Icon: ChartIcon, underwriterOnly: true },
-];
+type TabId = "report" | "analytics" | "action";
+type Tab = { id: TabId; label: string; Icon: typeof ClipboardIcon };
+// Underwriter: the report and the analytics chat. Relationship Manager: the application, and the action
+// asked of them (the underwriter's decision and, on a revert, the follow-up chat that resubmits it).
+const TABS: Record<"uw" | "rm", Tab[]> = {
+  uw: [
+    { id: "report", label: "Application Report", Icon: ClipboardIcon },
+    { id: "analytics", label: "Analytics", Icon: ChartIcon },
+  ],
+  rm: [
+    { id: "report", label: "Application", Icon: ClipboardIcon },
+    { id: "action", label: "Action", Icon: BoltIcon },
+  ],
+};
 
 const SECTIONS = [
   { id: "applicant", title: "Applicant details" },
@@ -30,7 +49,7 @@ const SECTIONS = [
   { id: "fields", title: "Extracted fields" },
   { id: "transactions", title: "Bank statement transactions" },
   { id: "eligibility", title: "Eligibility" },
-  { id: "attention", title: "Items needing underwriter attention" },
+  { id: "reverts", title: "Reverts and responses" },
   { id: "history", title: "Application history" },
 ];
 
@@ -41,9 +60,8 @@ export default function ApplicationReportView() {
   const fetcher = useCallback((signal: AbortSignal) => getApplication(number, signal), [number]);
   const { load, reload } = useLoad(fetcher);
   const back = user?.role === "uw" ? { to: "/uw", label: "Application queue" } : { to: "/rm/applications", label: "My applications" };
-  // The open tab is in the URL (?tab=analytics), so a refresh or a shared link keeps it.
-  // Analytics is for Underwriters only; a Relationship Manager sees just the report (no tab bar).
-  const tabs = TABS.filter((t) => !t.underwriterOnly || user?.role === "uw");
+  // The open tab is in the URL (?tab=analytics, ?tab=action), so a refresh or a shared link keeps it.
+  const tabs = TABS[user?.role === "uw" ? "uw" : "rm"];
   const [params, setParams] = useSearchParams();
   const tab: TabId = tabs.find((t) => t.id === params.get("tab"))?.id ?? "report";
   const selectTab = (id: TabId) => setParams(id === "report" ? {} : { tab: id }, { replace: true });
@@ -63,6 +81,9 @@ export default function ApplicationReportView() {
 
   const report = load.state === "ready" ? load.data : null;
   const canDecide = user?.role === "uw" && report?.status === STATUS_AWAITING;
+  const forRm = user?.role === "rm";
+  // A dot on the Action tab while the underwriter's decision has not been opened in it.
+  const actionPending = forRm && !!report?.decision && tab !== "action";
 
   const top = (
     <>
@@ -101,6 +122,12 @@ export default function ApplicationReportView() {
             >
               <t.Icon width={17} height={17} />
               {t.label}
+              {t.id === "action" && actionPending && (
+                <>
+                  <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500" />
+                  <span className="sr-only">(underwriter decision)</span>
+                </>
+              )}
               <span aria-hidden className={"absolute inset-x-2 bottom-0 h-0.5 rounded-full " + (on ? "bg-primary" : "bg-transparent")} />
             </button>
           );
@@ -109,6 +136,19 @@ export default function ApplicationReportView() {
       )}
     </>
   );
+
+  // Action on a reverted application: the underwriter's remark, then the follow-up chat filling the window.
+  if (tab === "action" && forRm && report?.status === STATUS_REVERTED) {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="mx-auto w-full max-w-6xl space-y-6 px-5 pt-8 sm:px-8 sm:pt-10">{top}</div>
+        <div {...panel} className="mt-4 flex min-h-0 flex-1 flex-col focus:outline-none">
+          {/* The remark scrolls with the conversation instead of staying fixed above it. */}
+          <RevertChat number={number} onResubmitted={reload} intro={report.decision && <DecisionBanner d={report.decision} forRm />} />
+        </div>
+      </div>
+    );
+  }
 
   // Analytics: the chat fills the rest of the window (header, scrolling conversation, composer at the
   // bottom), like the assistant chat. The breadcrumb and tabs stay where they are on the report.
@@ -129,12 +169,16 @@ export default function ApplicationReportView() {
       <div {...panel} className="focus:outline-none">
         {load.state === "error" && <ErrorNotice message={load.message} onRetry={reload} />}
         {load.state === "loading" && <LoadingReport />}
-        {load.state === "ready" && (
-          <div className="space-y-6">
-            {load.data.decision && <DecisionBanner d={load.data.decision} forRm={user?.role === "rm"} />}
-            <Report r={load.data} />
-          </div>
-        )}
+        {load.state === "ready" &&
+          (tab === "action" ? (
+            <ActionPanel r={load.data} />
+          ) : (
+            <div className="space-y-6">
+              {/* The Relationship Manager reads the decision in the Action tab. */}
+              {load.data.decision && !forRm && <DecisionBanner d={load.data.decision} forRm={false} />}
+              <Report r={load.data} />
+            </div>
+          ))}
       </div>
     </div>
   );
@@ -171,6 +215,39 @@ function DecisionBanner({ d, forRm }: { d: ApplicationDecision; forRm: boolean }
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** The Relationship Manager's Action tab when the application is not reverted: the underwriter's decision
+ *  (or that it awaits review), and the latest revert's follow-up conversation, read-only. A reverted
+ *  application shows the follow-up chat instead (see ApplicationReportView). */
+function ActionPanel({ r }: { r: ApplicationReport }) {
+  const d = r.decision;
+  return (
+    <div className="space-y-4">
+      {d ? (
+        <DecisionBanner d={d} forRm />
+      ) : (
+        <section aria-labelledby="action-title" className={CARD + " flex items-start gap-4 px-6 py-6"}>
+          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-deep">
+            <ClockIcon width={20} height={20} />
+          </span>
+          <div>
+            <h2 id="action-title" className="font-semibold text-charcoal">
+              {r.reverts.length ? "Resubmitted: awaiting the underwriter's review" : "Awaiting the underwriter's review"}
+            </h2>
+            <p className="mt-1 text-sm text-charcoal/70">
+              No action is needed from you right now. The underwriter's decision and any request will appear here.
+            </p>
+          </div>
+        </section>
+      )}
+      {r.reverts.length > 0 && (
+        <div className={CARD + " overflow-hidden"}>
+          <RevertChat number={r.number} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -212,8 +289,15 @@ function Report({ r }: { r: ApplicationReport }) {
           <Fact label="Category" value={r.category || "-"} />
           <Fact label={r.submitted_by ? "Files · Submitted by" : "Files"} value={r.submitted_by ? `${r.file_count} · ${r.submitted_by}` : String(r.file_count)} />
           <Fact label="Applicant" value={r.applicant_name || "-"} />
-          <Fact label="Status" value={r.status || "-"} />
-          <Fact label="Eligibility" value={<OutcomePill outcome={r.outcome} />} highlight={OUTCOME_RING[r.outcome ?? ""] ?? "ring-line"} />
+          {/* Once approved or rejected, the decision takes the eligibility box's place (the outcome stays in section 6). */}
+          {isDecided(r.status) ? (
+            <Fact label="Status" value={r.status} highlight={DECIDED_RING[r.status ?? ""] ?? "ring-line"} wide />
+          ) : (
+            <>
+              <Fact label="Status" value={r.status || "-"} />
+              <Fact label="Eligibility" value={<OutcomePill outcome={r.outcome} />} highlight={OUTCOME_RING[r.outcome ?? ""] ?? "ring-line"} />
+            </>
+          )}
         </dl>
 
         {/* Stays at the top of the page while the report scrolls. */}
@@ -271,6 +355,8 @@ function Report({ r }: { r: ApplicationReport }) {
               <span key="v">
                 <b>{f.value}</b>
                 {f.confirmed && <span className="ml-1.5 text-xs text-charcoal/50">(confirmed by applicant)</span>}
+                {f.after_revert && <span className="ml-1.5 text-xs text-charcoal/50">(provided after revert)</span>}
+                {f.verified_by && <span className="ml-1.5 text-xs text-charcoal/50">(verified by underwriter {f.verified_by})</span>}
               </span>,
               <Confidence key="c" value={f.confidence} />,
               <Muted key="d">{f.document}</Muted>,
@@ -314,6 +400,13 @@ function Report({ r }: { r: ApplicationReport }) {
               <span key="s" className="flex flex-col items-start gap-0.5">
                 <Status status={x.status} />
                 {x.waivable_fail && <Muted>waivable</Muted>}
+                {x.needs?.length > 0 && <span className="text-xs text-charcoal/55">Needs {x.needs.join(", ")}</span>}
+                {x.allowed && (
+                  <span className="text-xs text-amber-800" title={x.allowed.note || undefined}>
+                    Allowed by underwriter{x.allowed.by ? ` (${x.allowed.by})` : ""}
+                    {x.allowed.note && <span className="block text-charcoal/55">{x.allowed.note}</span>}
+                  </span>
+                )}
               </span>,
               x.citation ? (
                 <span key="c" className="block text-xs">
@@ -327,11 +420,17 @@ function Report({ r }: { r: ApplicationReport }) {
               ),
             ])}
           />
+          {r.eligibility.face_match && <FaceMatchCard f={r.eligibility.face_match} />}
         </Section>
 
+        {/* The items needing attention are not shown here: the analytics chat lists them ("What needs to be checked?"). */}
         <Section n={7}>
-          {r.attention.length ? (
-            <Grid head={["Item", "Status", "Why"]} rows={r.attention.map((a) => [a.item, <Status key="s" status={a.status} />, a.why])} />
+          {r.reverts.length ? (
+            <div className="space-y-6">
+              {r.reverts.map((x) => (
+                <RevertCard key={x.n} x={x} />
+              ))}
+            </div>
           ) : (
             <Muted>None.</Muted>
           )}
@@ -366,16 +465,25 @@ function Report({ r }: { r: ApplicationReport }) {
 
 // Thick border of the eligibility box, in a lighter shade of the outcome's colour (the PDF uses the same).
 const OUTCOME_RING: Record<string, string> = {
-  Eligible: "ring-emerald-400",
+  Eligible: "ring-primary/60",
   "Refer to underwriter": "ring-amber-400",
   "Not eligible": "ring-red-400",
 };
 
-function Fact({ label, value, highlight }: { label: string; value: ReactNode; highlight?: string }) {
+// The same box once the underwriter has decided: a light shade of the decision's colour.
+const DECIDED_RING: Record<string, string> = {
+  Approved: "ring-emerald-400",
+  Rejected: "ring-red-400",
+};
+
+function Fact({ label, value, highlight, wide = false }: { label: string; value: ReactNode; highlight?: string; wide?: boolean }) {
   return (
     <div
       className={
-        "border-b border-r border-line/60 px-4 py-3 [&:nth-child(2n)]:border-r-0 lg:[&:nth-child(2n)]:border-r lg:[&:nth-child(4n)]:border-r-0 " +
+        // A wide fact fills the last two columns of its row, so it never needs a right border.
+        (wide
+          ? "col-span-2 border-b border-line/60 px-4 py-3 "
+          : "border-b border-r border-line/60 px-4 py-3 [&:nth-child(2n)]:border-r-0 lg:[&:nth-child(2n)]:border-r lg:[&:nth-child(4n)]:border-r-0 ") +
         (highlight ? `relative z-10 rounded-br-xl ring-[3px] ring-inset ${highlight}` : "")
       }
     >
@@ -500,6 +608,118 @@ function Confidence({ value }: { value: number | null }) {
       <span className="sr-only">Confidence </span>
       {pct(value)}
     </span>
+  );
+}
+
+/** One revert: the underwriter's remark, what was asked and what the Relationship Manager provided. */
+function RevertCard({ x }: { x: RevertView }) {
+  const who = [x.reverted_by && `by ${x.reverted_by}`, x.reverted_at ? dateTime(x.reverted_at) : null].filter(Boolean).join(" · ");
+  const done = x.resubmitted
+    ? ["Resubmitted", x.resubmitted_by && `by ${x.resubmitted_by}`, x.resubmitted_at ? dateTime(x.resubmitted_at) : null].filter(Boolean).join(" · ")
+    : x.status;
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="text-sm font-semibold text-charcoal">Revert {x.n}</h3>
+        <span className="text-xs text-charcoal/55">{who}</span>
+        <span
+          className={
+            "rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 " +
+            (x.resubmitted ? "bg-primary/10 text-deep ring-primary/25" : "bg-amber-50 text-amber-800 ring-amber-200")
+          }
+        >
+          {done}
+        </span>
+      </div>
+      <p className="mb-3 rounded-xl border border-l-4 border-amber-200 border-l-amber-500 bg-amber-50/50 px-4 py-2.5 text-sm text-charcoal">
+        <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-amber-900/70">Underwriter's remark</span>
+        {x.reason || "-"}
+      </p>
+      <Grid
+        head={["Requested", "Provided", "Source"]}
+        rows={x.items.map((i) => [
+          <span key="l">
+            {i.label}
+            {i.kind === "document" && <span className="ml-1.5 text-xs text-charcoal/50">(document)</span>}
+          </span>,
+          i.value ? <b key="v">{i.value}</b> : <Muted key="v">Not yet provided</Muted>,
+          <Muted key="s">{i.source || "-"}</Muted>,
+        ])}
+      />
+      {(x.outcome_before || x.outcome_after) && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-charcoal/75">
+          Eligibility <OutcomePill outcome={x.outcome_before} /> before
+          <ArrowRightIcon width={14} height={14} className="text-charcoal/40" aria-hidden />
+          <OutcomePill outcome={x.outcome_after} /> after resubmission
+        </p>
+      )}
+      {x.rule_changes.length > 0 && (
+        <div className="mt-3">
+          <Grid
+            head={["Check", "Before", "After"]}
+            rows={x.rule_changes.map((c) => [
+              <span key="r">
+                <b className="font-mono text-xs">{c.rule_id}</b> {c.text}
+              </span>,
+              <Status key="b" status={c.before} />,
+              <Status key="a" status={c.after} />,
+            ])}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Identity document vs PAN card face comparison. No threshold is applied: the score is for the underwriter. */
+function FaceMatchCard({ f }: { f: FaceMatch }) {
+  const side = (label: string, s: FaceMatchSide) => (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-charcoal/50">{label}</dt>
+      <dd className="mt-1 text-sm">
+        <span className="block font-semibold text-charcoal">{s.document || "-"}</span>
+        <span className="block truncate text-xs text-charcoal/55">{[s.file_name || "no file", s.page ? `page ${s.page}` : null].filter(Boolean).join(" · ")}</span>
+      </dd>
+    </div>
+  );
+  return (
+    <section aria-labelledby="face-match-title" className="mt-5 rounded-xl border border-line/70 px-4 py-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="face-match-title" className="text-sm font-semibold text-charcoal">
+          Face match: identity document vs PAN card
+        </h3>
+        <span className="text-xs text-charcoal/55">No threshold: underwriter review</span>
+      </div>
+      <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+        {side("Identity document", f.identity)}
+        {side("PAN card", f.pan)}
+        <div>
+          <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-charcoal/50">Match confidence</dt>
+          <dd className="mt-1">
+            {f.compared ? (
+              <span className="flex items-center gap-3">
+                <span className="text-lg font-bold tabular-nums text-deep">{f.confidence_display}</span>
+                <span
+                  role="meter"
+                  aria-label="Face match confidence"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round((f.confidence ?? 0) * 100)}
+                  className="h-2 w-24 overflow-hidden rounded-full bg-surface ring-1 ring-line"
+                >
+                  <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.round((f.confidence ?? 0) * 100)}%` }} />
+                </span>
+              </span>
+            ) : (
+              <span className="flex flex-col items-start gap-1">
+                <Status status="Unknown" />
+                {f.note && <Muted>{f.note}</Muted>}
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 

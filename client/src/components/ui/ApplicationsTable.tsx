@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { compactInr, dateTime, shortDate, tenure } from "../../lib/format";
 import type { ApplicationRow } from "../../types";
 import { ClipboardIcon, SearchIcon } from "../icons";
-import { ApplicationLink, CARD, OutcomePill, ReportButton, Skeleton, StatusPill, type Load } from "./common";
+import { ApplicationLink, CARD, OutcomePill, ReportButton, Skeleton, StatusPill, isDecided, type Load } from "./common";
 
 const FILTERS: { id: string; label: string; test: (r: ApplicationRow) => boolean }[] = [
   { id: "all", label: "All", test: () => true },
@@ -10,8 +10,9 @@ const FILTERS: { id: string; label: string; test: (r: ApplicationRow) => boolean
   { id: "approved", label: "Approved", test: (r) => r.status === "Approved" },
   { id: "reverted", label: "Reverted", test: (r) => r.status === "Reverted to Relationship Manager" },
   { id: "rejected", label: "Rejected", test: (r) => r.status === "Rejected" },
-  { id: "eligible", label: "Eligible", test: (r) => r.outcome === "Eligible" },
-  { id: "referred", label: "Referred", test: (r) => r.outcome === "Refer to underwriter" },
+  // Outcome filters match the pills shown: approved and rejected applications show only their decision.
+  { id: "eligible", label: "Eligible", test: (r) => r.outcome === "Eligible" && !isDecided(r.status) },
+  { id: "referred", label: "Referred", test: (r) => r.outcome === "Refer to underwriter" && !isDecided(r.status) },
 ];
 
 interface Props {
@@ -150,7 +151,7 @@ export default function ApplicationsTable({ load, showSubmitter = false, default
                       {shortDate(r.submitted_at)}
                     </td>
                     <td className="px-4 py-3.5">
-                      <OutcomePill outcome={r.outcome} />
+                      <OutcomePill outcome={r.outcome} status={r.status} />
                     </td>
                     <td className="px-4 py-3.5">
                       <StatusCell r={r} />
@@ -174,7 +175,7 @@ export default function ApplicationsTable({ load, showSubmitter = false, default
                       <ApplicationLink number={r.number} />
                     </p>
                   </div>
-                  <OutcomePill outcome={r.outcome} />
+                  <OutcomePill outcome={r.outcome} status={r.status} />
                 </div>
                 <StatusCell r={r} />
                 <p className="text-sm text-charcoal/60">

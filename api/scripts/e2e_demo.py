@@ -28,7 +28,7 @@ import httpx
 
 SAMPLES = Path(__file__).resolve().parents[1] / "samples" / "home_loan"
 NOT_FOUND = "couldn't find that in our policy"
-TIMEOUT = httpx.Timeout(600.0, connect=10.0)
+TIMEOUT = httpx.Timeout(None, connect=10.0)  # no read limit; only the initial connect is bounded
 
 # Test answers for the sample applicant, matched on words in the policy's question.
 ANSWERS = [

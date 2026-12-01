@@ -46,12 +46,13 @@ export function StatCard({ label, value, hint, Icon, tone = "primary" }: {
   value: ReactNode;
   hint?: ReactNode;
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
-  tone?: "primary" | "emerald" | "amber";
+  tone?: "primary" | "emerald" | "amber" | "red";
 }) {
   const tones = {
     primary: "bg-primary/10 text-deep",
     emerald: "bg-emerald-50 text-emerald-700",
     amber: "bg-amber-50 text-amber-700",
+    red: "bg-red-50 text-red-700",
   };
   return (
     <div className={CARD + " p-5"}>
@@ -87,16 +88,24 @@ export function Skeleton({ className = "" }: { className?: string }) {
 }
 
 // ---------- applications ----------
+// Eligibility outcome (the rule engine's result at submission). Eligible is blue so it is not read as the
+// underwriter's decision, whose Approved status is green.
 const OUTCOME_TONE: Record<string, string> = {
-  Eligible: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  Eligible: "bg-primary/10 text-deep ring-primary/30",
   "Refer to underwriter": "bg-amber-50 text-amber-800 ring-amber-200",
   "Not eligible": "bg-red-50 text-red-700 ring-red-200",
 };
 
-export function OutcomePill({ outcome }: { outcome: string | null }) {
+// Once the underwriter has approved or rejected an application, lists show only that decision: the eligibility
+// outcome stays saved with the application (and in its report) but is no longer shown next to the status.
+export const DECIDED_STATUSES = ["Approved", "Rejected"];
+export const isDecided = (status: string | null | undefined) => !!status && DECIDED_STATUSES.includes(status);
+
+export function OutcomePill({ outcome, status }: { outcome: string | null; status?: string | null }) {
+  if (isDecided(status)) return null;
   if (!outcome) return <span className="text-xs text-charcoal/40">-</span>;
   const tone = OUTCOME_TONE[outcome] ?? "bg-surface text-charcoal/70 ring-line";
-  const dot = outcome === "Eligible" ? "bg-emerald-500" : outcome === "Not eligible" ? "bg-red-500" : "bg-amber-500";
+  const dot = outcome === "Eligible" ? "bg-primary" : outcome === "Not eligible" ? "bg-red-500" : "bg-amber-500";
   return (
     <span className={"inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 " + tone}>
       <span aria-hidden className={"h-1.5 w-1.5 rounded-full " + dot} />

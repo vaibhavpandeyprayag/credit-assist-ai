@@ -10,7 +10,7 @@ Decisions taken without asking, as the brief requires.
 - Ports: API 8001, web 5174, so the old app (8000 / 5173) can still run.
 
 ## Retrieval
-- `RETRIEVAL_MIN_SCORE` applies to the best Atlas vector score ((1 + cosine) / 2) of the retrieved chunks, because RRF scores are rank-based. With `gemini-embedding-2` (1024 dimensions) in-policy questions scored 0.872–0.922 and out-of-policy ones 0.772–0.845, so it is set to **0.86**. The answer prompt is a second guard: the model replies `NOT_FOUND` when the passages do not answer.
+- `RETRIEVAL_MIN_SCORE` applies to the best Atlas vector score ((1 + cosine) / 2) of the retrieved chunks, because RRF scores are rank-based. With `gemini-embedding-001` (1024 dimensions) in-policy questions scored 0.837–0.855 and out-of-policy ones 0.715–0.736, so it is set to **0.76**. (With `gemini-embedding-2` the groups were 0.872–0.922 and 0.772–0.845, and 0.86 was used.) The answer prompt is a second guard: the model replies `NOT_FOUND` when the passages do not answer.
 - The compiler retrieves with `expand_parts=True`: when a chunk is one part of a table that `chunk_pdf` split ("part i/n"), the other parts are returned too, so a rules or slab table is always complete.
 
 ## Spec compiler

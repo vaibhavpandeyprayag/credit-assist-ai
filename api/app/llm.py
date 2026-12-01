@@ -52,7 +52,8 @@ _semaphores: dict[int, asyncio.Semaphore] = {}
 def _chat_client() -> AsyncOpenAI:
     global _chat
     if _chat is None:
-        _chat = AsyncOpenAI(api_key=settings.openai_api_key, timeout=settings.openai_timeout_seconds, max_retries=0)
+        # timeout=None: no client-side limit, a call runs until the model answers.
+        _chat = AsyncOpenAI(api_key=settings.openai_api_key, timeout=None, max_retries=0)
     return _chat
 
 
@@ -62,7 +63,7 @@ def _embed_client() -> AsyncOpenAI:
         _embedder = AsyncOpenAI(
             api_key=settings.embedding_api_key or settings.openai_api_key,
             base_url=settings.embedding_base_url or None,
-            timeout=settings.openai_timeout_seconds,
+            timeout=None,
             max_retries=0,
         )
     return _embedder

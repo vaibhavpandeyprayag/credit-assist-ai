@@ -1,15 +1,20 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { SendIcon } from "../icons";
+import { PaperclipIcon, SendIcon } from "../icons";
 
 interface ChatComposerProps {
   onSend: (text: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  /** Shows an attach button; called with the chosen files. */
+  onAttach?: (files: File[]) => void;
+  /** File types the attach button offers, e.g. [".pdf", ".png"]. */
+  accept?: string[];
 }
 
-export default function ChatComposer({ onSend, disabled, placeholder = "Type a message..." }: ChatComposerProps) {
+export default function ChatComposer({ onSend, disabled, placeholder = "Type a message...", onAttach, accept }: ChatComposerProps) {
   const [value, setValue] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -37,6 +42,34 @@ export default function ChatComposer({ onSend, disabled, placeholder = "Type a m
   return (
     <form onSubmit={submit} className="w-full">
       <div className="flex items-end gap-2 rounded-3xl border border-line bg-white p-2 shadow-sm focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15">
+        {onAttach && (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              accept={accept?.join(",")}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={(e) => {
+                const chosen = Array.from(e.target.files ?? []);
+                if (chosen.length) onAttach(chosen);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              disabled={disabled}
+              aria-label="Attach a PDF or image"
+              title="Attach a PDF or image"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-charcoal/60 transition hover:bg-surface hover:text-deep focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <PaperclipIcon />
+            </button>
+          </>
+        )}
         <label htmlFor="chat-input" className="sr-only">
           Message Credit Assist
         </label>

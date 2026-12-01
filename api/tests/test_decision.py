@@ -26,7 +26,8 @@ class FakeCollection:
             return None
         doc.update(update["$set"])
         for k, v in update["$push"].items():
-            doc.setdefault(k, []).append(v)
+            # {"$each": [...]} pushes several values, as in MongoDB
+            doc.setdefault(k, []).extend(v["$each"] if isinstance(v, dict) and "$each" in v else [v])
         return doc
 
 

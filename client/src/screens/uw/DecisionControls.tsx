@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { decideApplication, draftDecisionReason } from "../../api";
+import { decideApplication, draftDecisionReason, type ReviewItem } from "../../api";
 import { CheckCircleIcon, CloseIcon, SparkIcon } from "../../components/icons";
 import type { ApplicationReport, DecisionKind } from "../../types";
 
@@ -19,8 +19,8 @@ const KINDS: {
     button: "Approve",
     title: "Approve this application",
     confirm: "Approve application",
-    explain: "The application is marked Approved and the approval is added to its history.",
-    reasonLabel: "Approval note (optional)",
+    explain: "The application is marked Approved and the approval is added to its history. Open items the policy lets you waive are passed on your authority, with your name.",
+    reasonLabel: "Approval summary",
     reasonRequired: false,
     tone: "border-emerald-300 text-emerald-800 hover:bg-emerald-50 focus-visible:ring-emerald-200",
     solid: "bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-200",
@@ -30,8 +30,8 @@ const KINDS: {
     button: "Revert to RM",
     title: "Revert to the Relationship Manager",
     confirm: "Revert application",
-    explain: "The Relationship Manager who submitted it sees the status and your reason. Say exactly what to correct or provide.",
-    reasonLabel: "Reason for the Relationship Manager",
+    explain: "The Relationship Manager who submitted it sees the status and this remark, and is asked for each item in it.",
+    reasonLabel: "Remark for the Relationship Manager",
     reasonRequired: true,
     tone: "border-amber-300 text-amber-800 hover:bg-amber-50 focus-visible:ring-amber-200",
     solid: "bg-amber-700 hover:bg-amber-800 focus-visible:ring-amber-200",
@@ -67,16 +67,21 @@ export default function DecisionControls({ number, onDecided }: { number: string
           </button>
         ))}
       </div>
-      {kind && <DecisionDialog number={number} kind={kind} onClose={() => setKind(null)} onDecided={onDecided} />}
+      {/* key: switching from a blocked approval to a revert opens a fresh dialog with its own summary */}
+      {kind && <DecisionDialog key={kind} number={number} kind={kind} onClose={() => setKind(null)} onDecided={onDecided} onSwitch={setKind} />}
     </>
   );
 }
 
-function DecisionDialog({ number, kind, onClose, onDecided }: {
+// Approve and revert open with a summary generated from the open items; reject is drafted only on request (AI).
+const GENERATED: DecisionKind[] = ["approve", "revert"];
+
+function DecisionDialog({ number, kind, onClose, onDecided, onSwitch }: {
   number: string;
   kind: DecisionKind;
   onClose: () => void;
   onDecided: (r: ApplicationReport) => void;
+  onSwitch: (kind: DecisionKind) => void;
 }) {
   const k = KINDS.find((x) => x.id === kind)!;
   const ref = useRef<HTMLDialogElement>(null);
@@ -87,6 +92,8 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
   const [drafted, setDrafted] = useState(false);
   const [busy, setBusy] = useState<"draft" | "save" | null>(null);
   const [error, setError] = useState("");
+  const [items, setItems] = useState<ReviewItem[]>([]); // passed on authority (approve) or asked from the RM (revert)
+  const [blocked, setBlocked] = useState(""); // why approve can't go ahead (items the policy doesn't let you waive)
 
   // A native modal dialog: focus moves into it, the page behind is inert, Escape closes it.
   useEffect(() => {
@@ -101,6 +108,8 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
     try {
       const r = await draftDecisionReason(number, kind, reason);
       setReason(r.reason);
+      setItems(r.items);
+      setBlocked(r.blocked_message);
       setDrafted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not draft a reason.");
@@ -108,6 +117,12 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
       setBusy(null);
     }
   }
+
+  // Approve and revert: check the open items and fill in the summary as soon as the dialog opens.
+  useEffect(() => {
+    if (GENERATED.includes(kind)) void draft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -148,6 +163,23 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
         </div>
         <p className="text-sm text-charcoal/70">{k.explain}</p>
 
+        {/* Approve blocked by items the policy doesn't let the underwriter waive: say why, offer the revert. */}
+        {blocked && (
+          <div role="alert" className="space-y-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <p className="whitespace-pre-line">{blocked}</p>
+            <button
+              type="button"
+              onClick={() => onSwitch("revert")}
+              className="rounded-xl bg-amber-700 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-amber-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-200"
+            >
+              Revert to RM with the list of issues
+            </button>
+          </div>
+        )}
+
+        {items.length > 0 && <ItemsTable kind={kind} items={items} />}
+
+        {!blocked && (
         <div>
           <div className="mb-1.5 flex items-end justify-between gap-3">
             <label htmlFor={reasonId} className="text-sm font-semibold">
@@ -162,7 +194,13 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
               className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-xs font-semibold text-deep transition hover:border-primary hover:bg-primary/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <SparkIcon width={13} height={13} aria-hidden className={busy === "draft" ? "animate-spin" : ""} />
-              {busy === "draft" ? "Drafting..." : reason.trim() ? "Draft with AI (uses your notes)" : "Draft with AI"}
+              {busy === "draft"
+                ? "Preparing..."
+                : GENERATED.includes(kind)
+                  ? "Regenerate summary (keeps your notes)"
+                  : reason.trim()
+                    ? "Draft with AI (uses your notes)"
+                    : "Draft with AI"}
             </button>
           </div>
           <textarea
@@ -177,10 +215,15 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
             className="w-full resize-y rounded-xl border border-line px-3 py-2.5 text-sm leading-relaxed placeholder:text-charcoal/40 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
           />
           <p id={hintId} className="mt-1 text-xs text-charcoal/55">
-            {drafted ? "AI-drafted from the application and policy. Check and edit it before you confirm." : "The AI can draft this from the application data and the policy; you review it."}
+            {GENERATED.includes(kind)
+              ? "Generated from the open items of the application. Add your own notes above the list; check it before you confirm."
+              : drafted
+                ? "AI-drafted from the application and policy. Check and edit it before you confirm."
+                : "The AI can draft this from the application data and the policy; you review it."}
             <span className="float-right tabular-nums">{reason.length}/2000</span>
           </p>
         </div>
+        )}
 
         {error && (
           <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -194,15 +237,45 @@ function DecisionDialog({ number, kind, onClose, onDecided }: {
           </button>
           <button
             type="submit"
-            disabled={!!busy}
+            disabled={!!busy || !!blocked}
             aria-busy={busy === "save" || undefined}
             className={"inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus-visible:ring-4 disabled:opacity-60 " + k.solid}
           >
             <CheckCircleIcon width={16} height={16} aria-hidden />
-            {busy === "save" ? "Saving..." : k.confirm}
+            {busy === "save" ? "Saving..." : kind === "approve" && items.length ? "Approve on my authority" : k.confirm}
           </button>
         </div>
       </form>
     </dialog>
+  );
+}
+
+/** The open items behind the decision: for approve, what is passed on the underwriter's authority and why it
+ *  may be; for revert, what the Relationship Manager must do for each. */
+function ItemsTable({ kind, items }: { kind: DecisionKind; items: ReviewItem[] }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-semibold">{kind === "approve" ? "Passed on your authority" : "Issues for the Relationship Manager"}</p>
+      <div className="max-h-56 overflow-auto rounded-xl border border-line">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-surface text-charcoal/70">
+            <tr>
+              <th scope="col" className="px-3 py-2 font-semibold">Item</th>
+              <th scope="col" className="px-3 py-2 font-semibold">Status</th>
+              <th scope="col" className="px-3 py-2 font-semibold">{kind === "approve" ? "Why you may pass it" : "What the RM must do"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.id} className="border-t border-line align-top">
+                <td className="px-3 py-2 font-medium">{i.item}</td>
+                <td className="px-3 py-2">{i.status}</td>
+                <td className="px-3 py-2 text-charcoal/75">{kind === "approve" ? i.waiver : i.todo}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

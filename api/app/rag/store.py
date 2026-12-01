@@ -139,3 +139,10 @@ def table_parts(chunk: Chunk, corpus: Corpus = POLICY) -> list[RetrievedChunk]:
     docs = _col(corpus).find({"metadata.doc_id": chunk.metadata.get("doc_id"), "metadata.heading_path": path,
                               "_id": {"$ne": chunk.id}}, {"embedding": 0})
     return [_to_chunk(d, "text") for d in docs]
+
+
+def document_chunks(doc_id: str, corpus: Corpus = POLICY) -> list[RetrievedChunk]:
+    """Every chunk of one source document (metadata.doc_id), in chunk-id order: for reading a short document,
+    such as one analysis guide, in full rather than by search."""
+    docs = _col(corpus).find({"metadata.doc_id": doc_id}, {"embedding": 0}).sort("_id", 1)
+    return [_to_chunk(d, "text") for d in docs]

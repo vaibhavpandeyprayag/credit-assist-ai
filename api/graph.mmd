@@ -1,0 +1,68 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	router(router)
+	qna(qna)
+	product(product)
+	category(category)
+	details(details)
+	requirements(requirements)
+	documents(documents)
+	extract(extract)
+	eligibility(eligibility)
+	confirm(confirm)
+	edit(edit)
+	submit(submit)
+	other(other)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> router;
+	category -.-> __end__;
+	category -.-> details;
+	confirm -.-> __end__;
+	details -.-> __end__;
+	details -.-> requirements;
+	documents -.-> __end__;
+	documents -.-> extract;
+	edit -.-> __end__;
+	edit -.-> details;
+	edit -.-> extract;
+	edit -.-> requirements;
+	eligibility -.-> __end__;
+	eligibility -.-> confirm;
+	extract -.-> __end__;
+	extract -.-> eligibility;
+	other -.-> __end__;
+	product -.-> __end__;
+	product -.-> category;
+	qna -.-> __end__;
+	qna -.-> category;
+	qna -.-> confirm;
+	qna -.-> details;
+	qna -.-> documents;
+	qna -.-> edit;
+	qna -.-> eligibility;
+	qna -.-> extract;
+	qna -.-> product;
+	requirements -.-> __end__;
+	requirements -.-> eligibility;
+	router -.-> category;
+	router -.-> confirm;
+	router -.-> details;
+	router -.-> documents;
+	router -.-> edit;
+	router -.-> eligibility;
+	router -.-> extract;
+	router -.-> other;
+	router -.-> product;
+	router -.-> qna;
+	router -.-> requirements;
+	router -.-> submit;
+	submit -.-> __end__;
+	submit -.-> eligibility;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

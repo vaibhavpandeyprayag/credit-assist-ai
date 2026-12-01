@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any
 
+from app.services import face_match
 from app.services.formatting import display
 from app.specs import expr
 from app.specs.expr import UNKNOWN
@@ -75,7 +76,37 @@ def evaluate_item(item_id: str, kind: str, text: str, condition: str, outcome: s
     missing = sorted(k for k in expr.names(condition) if values.get(k) in (None, ""))
     return {"rule_id": item_id, "kind": kind, "text": text, "value": _plain(value), "limit": _plain(limit),
             "operator": op, "value_display": _show(key, value), "limit_display": _show(limit_key, limit),
-            "status": status, "waivable": waivable, "inputs_missing": missing, "citation": citation}
+            # outcome: what the policy says when the rule is not met (Fail or Refer); with `waivable` it decides
+            # whether an underwriter may pass an Unknown check on their own authority (services/review.py).
+            "status": status, "outcome": outcome, "waivable": waivable, "inputs_missing": missing,
+            "inputs_needed": root_inputs(missing, spec, values), "citation": citation}
+
+
+def root_inputs(keys: list[str], spec: ProductSpec, values: dict[str, Any]) -> list[str]:
+    """The values that must be provided for these keys: a missing metric (ltv_pct) or slab output is followed
+    through its formula to the missing inputs it reads (valuer_value_inr)."""
+    formulas = {m.key: m.formula for m in spec.metrics}
+    slab_inputs = {s.output_key: s.input_key for s in spec.slabs}
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def walk(k: str) -> None:
+        if k in seen:
+            return
+        seen.add(k)
+        if k in formulas:
+            for n in sorted(expr.names(formulas[k])):
+                if values.get(n) in (None, ""):
+                    walk(n)
+        elif k in slab_inputs:
+            if values.get(slab_inputs[k]) in (None, ""):
+                walk(slab_inputs[k])
+        elif k not in out:
+            out.append(k)
+
+    for k in keys:
+        walk(k)
+    return out
 
 
 def _plain(v: Any) -> Any:
@@ -92,6 +123,41 @@ def _show(key: str, v: Any) -> str:
     if isinstance(v, float):
         v = round(v, 2)
     return display(key, v)
+
+
+def apply_face_match(results: list[dict[str, Any]], spec: ProductSpec, face: dict[str, Any] | None) -> None:
+    """Rows testing the photo match field report the face comparison instead of a Pass/Fail value.
+    There is no threshold: a compared face match is Refer (the underwriter judges the confidence), and a
+    comparison that could not run (no document, no face, no models) is Unknown."""
+    ids = face_match.photo_check_ids(spec)
+    for r in results:
+        if r["rule_id"] not in ids:
+            continue
+        compared = bool(face) and face.get("status") == face_match.COMPARED
+        confidence = face.get("confidence") if compared else None
+        r.update({
+            "text": face_match.CHECK_TEXT,
+            "value": confidence, "value_display": f"{round(confidence * 100)}% match confidence" if compared else "-",
+            "limit": None, "operator": None, "limit_display": face_match.LIMIT_TEXT,
+            "status": "Refer" if compared else "Unknown",
+            "inputs_missing": [],
+            "face_match": face or {"status": face_match.MISSING_DOCUMENT, "note": "The face match was not run."},
+        })
+
+
+ALLOWABLE = ("Unknown", "Refer")  # an underwriter may let these pass; a Fail stays a Fail
+
+
+def apply_allowances(results: list[dict[str, Any]], allowances: list[dict[str, Any]]) -> None:
+    """Checks the underwriter allowed (from the analytics chat) pass with a marker; the field values they
+    lack stay as they are. A check that now passes on its own needs no marker; a Fail is never overridden."""
+    by_rule = {a["rule_id"]: a for a in allowances or []}
+    for r in results:
+        a = by_rule.get(r["rule_id"])
+        if a and r["status"] in ALLOWABLE:
+            r["status_engine"] = r["status"]
+            r["status"] = "Pass"
+            r["allowed_by"] = {"by": a.get("by"), "at": a.get("at"), "note": a.get("note") or ""}
 
 
 def outcome(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -134,6 +200,7 @@ def template(summary: dict[str, Any], results: list[dict[str, Any]]) -> str:
 def results_json(summary: dict[str, Any], results: list[dict[str, Any]], metrics: dict[str, Any]) -> str:
     shown = {k: display(k, round(v, 2) if isinstance(v, float) else v) for k, v in metrics.items()
              if v is not UNKNOWN and v is not None}
-    items = [{k: r[k] for k in ("text", "status", "waivable", "value_display", "limit_display", "operator")}
+    items = [{**{k: r[k] for k in ("text", "status", "waivable", "value_display", "limit_display", "operator")},
+              **({"allowed_by_underwriter": True} if r.get("allowed_by") else {})}
              for r in results]
     return json.dumps({"overall": summary["outcome"], "items": items, "figures_display": shown}, ensure_ascii=False)

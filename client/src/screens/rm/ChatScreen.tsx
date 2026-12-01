@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import ChatComposer from "../../components/chat/ChatComposer";
 import MessageBubble, { AGENT_NAME, Avatar, TypingIndicator } from "../../components/chat/MessageBubble";
-import ReindexButton from "../../components/ReindexButton";
 import { useAssistant } from "../../hooks/useAssistant";
 
 // One column for the header, conversation and composer: wide, with comfortable side margins.
@@ -32,7 +31,6 @@ export default function ChatScreen() {
             <h1 className="text-base font-bold text-charcoal">{AGENT_NAME}</h1>
             <p className="text-xs text-charcoal/60">Loan assistant · answers from our policy documents</p>
           </div>
-          <ReindexButton />
         </div>
       </header>
 

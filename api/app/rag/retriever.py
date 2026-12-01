@@ -5,18 +5,14 @@ Answers and specs use only the chunks returned here. Each chunk keeps its source
 "(part i/n)" chunks, so a retrieved table is always complete.
 """
 import asyncio
-import hashlib
-import json
-from pathlib import Path
 
 from app import llm
-from app.config import CACHE_DIR, settings
+from app.config import settings
 from app.rag import store
 from app.rag.models import RetrievedChunk
 from app.rag.store import Filters
 
 RRF_K = 60
-_query_vectors: dict[str, list[float]] = {}
 
 
 def reciprocal_rank_fusion(ranked_lists: list[list[RetrievedChunk]], k: int = RRF_K) -> list[RetrievedChunk]:
@@ -32,27 +28,9 @@ def reciprocal_rank_fusion(ranked_lists: list[list[RetrievedChunk]], k: int = RR
     return [by_id[i].model_copy(update={"score": scores[i]}) for i in ordered]
 
 
-def _cache_path(query: str) -> Path:
-    key = hashlib.sha256(f"{settings.embedding_model}|{settings.embedding_dimensions}|{query}".encode()).hexdigest()
-    return CACHE_DIR / "embeddings" / f"{key}.json"
-
-
 async def _vector(query: str) -> list[float]:
-    """Query embeddings are cached in memory and on disk (the compiler repeats the same queries)."""
-    if query in _query_vectors:
-        return _query_vectors[query]
-    path = _cache_path(query)
-    if path.is_file():
-        try:
-            _query_vectors[query] = json.loads(path.read_text(encoding="utf-8"))
-            return _query_vectors[query]
-        except ValueError:
-            pass
-    vector = (await llm.embed([query]))[0]
-    _query_vectors[query] = vector
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(vector), encoding="utf-8")
-    return vector
+    """The query's embedding, computed on every retrieval (not cached)."""
+    return (await llm.embed([query]))[0]
 
 
 async def retrieve(query: str, filters: Filters = None, top_k: int | None = None,

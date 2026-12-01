@@ -28,6 +28,7 @@ class AppState(BaseModel):
     assignments: list[dict[str, Any]] = Field(default_factory=list)  # file_id, segment, pages, doc_id, confidence
     extracted_facts: dict[str, dict[str, Any]] = Field(default_factory=dict)  # key -> value, confidence, source
     statements: list[dict[str, Any]] = Field(default_factory=list)  # parsed bank statement transactions, per file
+    face_match: dict[str, Any] | None = None  # identity document vs PAN face comparison (services.face_match)
     eligibility_result: dict[str, Any] | None = None
     pending_step: Step | None = None
     application_number: str | None = None
@@ -56,7 +57,8 @@ class AppState(BaseModel):
 def new_application(state: AppState) -> dict[str, Any]:
     """Fields reset when a new application starts in the same chat."""
     return {"product": None, "category": None, "collected_details": {}, "required_documents": [],
-            "uploaded_files": [], "assignments": [], "extracted_facts": {}, "statements": [], "eligibility_result": None,
+            "uploaded_files": [], "assignments": [], "extracted_facts": {}, "statements": [], "face_match": None,
+            "eligibility_result": None,
             "pending_step": None, "application_number": None, "pending_detail": None, "proposed_details": {},
             "external_data": {}, "request_text": ""}
 

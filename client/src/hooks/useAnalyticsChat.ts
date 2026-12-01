@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { streamAnalytics, type AnalyticsTurn, type ChatEvent } from "../api";
+import { streamAnalytics, type AnalyticsTurn, type ChatEvent, type PendingCard } from "../api";
 import type { Action, Block, ChatMessage, Why } from "../types";
 
-export const SUGGESTED_PROMPTS = ["Summarize the application", "Run the policy analysis for this application"];
+export const SUGGESTED_PROMPTS = ["Summarize the application", "What needs to be checked?", "Run the policy analysis for this application"];
 
 // The suggested prompts are buttons under the greeting, as "Apply for a loan" is in the assistant chat.
 const GREETING: ChatMessage = {
@@ -16,6 +16,17 @@ const GREETING: ChatMessage = {
 };
 
 const HISTORY_MESSAGES = 6; // the last three exchanges go with each question
+
+/** The decision or allowance card in the latest reply, if nothing has been said since it was shown. */
+function pendingCard(messages: ChatMessage[]): PendingCard | undefined {
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== "assistant") return undefined;
+  const card = last.blocks.find((b) => b.type === "decision" || b.type === "allowance");
+  if (!card) return undefined;
+  return card.type === "decision"
+    ? { type: "decision", decision: card.decision, reason: card.reason ?? "" }
+    : { type: "allowance", rule_id: card.rule_id, note: card.note ?? "" };
+}
 
 /** One application's analytics conversation. It lives in the page only and starts fresh on reload.
  *  `onDecided` runs after a decision is recorded from the chat, so the page can show the new status. */
@@ -70,12 +81,14 @@ export function useAnalyticsChat(number: string, onDecided?: () => void) {
         .filter((m) => m.id !== GREETING.id && !m.error && m.text)
         .slice(-HISTORY_MESSAGES)
         .map((m) => ({ role: m.role, text: m.text }));
+      // A confirmation card still waiting in the latest reply: a typed "yes" can confirm it.
+      const card = input.message ? pendingCard(latest.current) : undefined;
       setMessages((all) => [...all, { id: nextId.current++, role: "user", text: shown, blocks: [] }]);
       setBusy(true);
       const ctrl = new AbortController();
       pending.current = ctrl;
       try {
-        await streamAnalytics(number, { ...input, history }, onEvent, ctrl.signal);
+        await streamAnalytics(number, { ...input, history, pending: card }, onEvent, ctrl.signal);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           const text = err instanceof Error && err.message ? err.message : "Something went wrong. Please try again.";

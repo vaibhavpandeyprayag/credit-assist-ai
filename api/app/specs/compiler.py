@@ -6,7 +6,9 @@ specs/models.py. Code then drops every item whose source_chunk_id is missing or 
 given to that call, and every item whose expression fails expr.validate (logged).
 
 Results are cached in memory and in ./.cache/specs/<corpus hash>/, never in MongoDB. list_products()
-and list_categories() go through the same path and cache.
+and list_categories() go through the same path and cache. The cache follows the policy text only: after
+changing a prompt or a shape in this module or specs/models.py, delete ./.cache/specs and restart, so the
+specs are compiled again.
 """
 from __future__ import annotations
 
@@ -30,7 +32,6 @@ from app.specs.models import (ApplicationDetail, Category, CrossCheck, DocumentS
 log = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
-COMPILER_VERSION = "6"  # bump when prompts or shapes change, so cached specs are rebuilt
 RESOLVE_ROUNDS = 3
 KEYS_PER_QUERY = 3
 
@@ -123,7 +124,7 @@ async def corpus_hash() -> str:
     if _hash["value"] is None or loop.time() - _hash["at"] > 60:
         _hash["value"] = await asyncio.to_thread(store.corpus_hash)
         _hash["at"] = loop.time()
-    return f"{_hash['value']}-v{COMPILER_VERSION}"
+    return _hash["value"]
 
 
 def slug(text: str) -> str:

@@ -23,7 +23,7 @@ def events(gen):
 def recorded(monkeypatch):
     calls = []
 
-    def decide(number, decision, reason, user):
+    def decide(number, decision, reason, user, **_):  # issues / waived: see services/application.decide
         calls.append((number, decision, reason, user["username"]))
         return {"status": application.DECISIONS[decision][1]}
 

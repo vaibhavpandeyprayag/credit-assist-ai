@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { getRmDashboard } from "../../api";
 import { useAuth } from "../../auth/AuthContext";
-import { AlertCircleIcon, ArrowRightIcon, CheckCircleIcon, ChatPlusIcon, ClipboardIcon, InboxIcon, ScaleIcon, SparkIcon } from "../../components/icons";
+import { AlertCircleIcon, ArrowRightIcon, CheckCircleIcon, ChatPlusIcon, ClipboardIcon, InboxIcon, RefreshIcon, SparkIcon } from "../../components/icons";
 import { ApplicationLink, CARD, ErrorNotice, OutcomePill, PageHeader, ReportButton, Skeleton, StatCard, StatusPill, useLoad } from "../../components/ui/common";
 import { compactInr, shortDate, tenure } from "../../lib/format";
 import type { ApplicationRow } from "../../types";
@@ -42,18 +42,12 @@ export default function RmDashboard() {
             <StatCard
               label="Submitted"
               value={load.data.counts.submitted}
-              hint={`${load.data.counts.this_month} this month${load.data.counts.total_amount ? ` · ${compactInr(load.data.counts.total_amount)} requested` : ""}`}
+              hint={`Awaiting review · ${load.data.counts.eligible} eligible · ${load.data.counts.referred} referred`}
               Icon={InboxIcon}
             />
-            <StatCard label="Eligible" value={load.data.counts.eligible} hint="Cleared every policy check" Icon={CheckCircleIcon} tone="emerald" />
-            <StatCard label="Referred to underwriter" value={load.data.counts.referred} hint="Need an underwriter's review" Icon={ScaleIcon} tone="amber" />
-            <StatCard
-              label="Returned by underwriter"
-              value={load.data.counts.reverted + load.data.counts.rejected}
-              hint={`${load.data.counts.reverted} reverted · ${load.data.counts.rejected} rejected · ${load.data.counts.approved} approved`}
-              Icon={AlertCircleIcon}
-              tone="amber"
-            />
+            <StatCard label="Approved" value={load.data.counts.approved} hint="Approved by the underwriter" Icon={CheckCircleIcon} tone="emerald" />
+            <StatCard label="Reverted" value={load.data.counts.reverted} hint="Sent back to you for changes" Icon={RefreshIcon} tone="amber" />
+            <StatCard label="Rejected" value={load.data.counts.rejected} hint="Declined by the underwriter" Icon={AlertCircleIcon} tone="red" />
           </>
         ) : (
           [0, 1, 2, 3].map((i) => (
@@ -164,7 +158,7 @@ function RecentRow({ app }: { app: ApplicationRow }) {
           {shortDate(app.submitted_at)}
         </span>
         <span className="sm:w-28 sm:text-right">
-          <OutcomePill outcome={app.outcome} />
+          <OutcomePill outcome={app.outcome} status={app.status} />
         </span>
         <span className="sm:w-32 sm:text-right" title={app.decision_reason ?? undefined}>
           <StatusPill status={app.status} />

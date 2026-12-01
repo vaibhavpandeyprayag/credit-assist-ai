@@ -26,7 +26,7 @@ from app.agents.orchestrator.state import AppState, Turn, new_application
 from app.agents.qna import agent as qna
 from app.agents.qna.schemas import QnaResult, QnaToken
 from app.config import settings
-from app.services import application, external_data, files
+from app.services import application, external_data, face_match, files
 from app.services.formatting import display, inr
 from app.specs import compiler, expr
 from app.specs.expr import UNKNOWN
@@ -518,8 +518,8 @@ async def documents_node(state: AppState) -> dict[str, Any]:
                                                         for d in required]})
             ui.block(upload_block())
             return {"required_documents": required, "turn": CONSUMED, "next": None}
-        return {"required_documents": required, "extracted_facts": {}, "eligibility_result": None,
-                "pending_step": "extract", "turn": CONSUMED, "next": "extract"}
+        return {"required_documents": required, "extracted_facts": {}, "face_match": None,
+                "eligibility_result": None, "pending_step": "extract", "turn": CONSUMED, "next": "extract"}
 
     new_state = state.model_copy(update={"assignments": assignments})
     show_documents(spec, new_state, required, note)
@@ -552,8 +552,8 @@ def verification_table(spec: ProductSpec, facts: dict[str, dict[str, Any]]) -> d
     for d in spec.documents:
         for f in d.fields:
             fact = facts.get(f.key)
-            if fact is None or fact.get("doc_id") != d.doc_id:
-                continue
+            if fact is None or fact.get("doc_id") != d.doc_id or face_match.is_photo_key(f.key):
+                continue  # the photo match is computed from the documents, not read or typed
             value = fact.get("value")
             low = value is None or (fact.get("confidence") or 0) < settings.extract_confidence
             sensitive = display(f.key, value) != (str(value) if value is not None else "-") and isinstance(value, str)
@@ -639,6 +639,8 @@ async def extract_node(state: AppState) -> dict[str, Any]:
                 statements.append({"file_id": a["file_id"], "file_name": a["file_name"], "doc_id": a["doc_id"],
                                    **parsed})
             for key, fact in r.items():
+                if face_match.is_photo_key(key):
+                    continue  # computed by the face match before eligibility
                 old = facts.get(key)
                 if old is None or old.get("value") is None or (
                         fact.get("value") is not None and (fact.get("confidence") or 0) > (old.get("confidence") or 0)):
@@ -704,8 +706,12 @@ def blocking_details(spec: ProductSpec, result: dict[str, Any], collected: dict[
 async def eligibility_node(state: AppState) -> dict[str, Any]:
     spec = await spec_of(state)
     result = state.eligibility_result  # reset to None whenever details, documents or values change
+    face = state.face_match  # reset to None when documents change
     if not result:
-        result = eligibility.evaluate(spec, state.collected_details, state.extracted_facts, state.external_data)
+        if face is None and face_match.photo_check_ids(spec):
+            face = await compare_faces(spec, state)
+        result = eligibility.evaluate(spec, state.collected_details, state.extracted_facts, state.external_data,
+                                      face)
         result["explanation"] = await eligibility.explain(result)
     rows = [[r["text"], r["value_display"], f"{r['operator'] or ''} {r['limit_display']}".strip(), r["status"]]
             for r in result["results"]]
@@ -722,8 +728,38 @@ async def eligibility_node(state: AppState) -> dict[str, Any]:
                           result["blocking"]))
         ui.block(ui.buttons([(f"Change: {d.question}", {"type": "edit_detail", "key": d.key}) for d in details]
                             + [("Edit all details", {"type": "edit", "step": "details"})]))
-        return {"eligibility_result": result, "pending_step": "eligibility", "turn": CONSUMED, "next": None}
-    return {"eligibility_result": result, "pending_step": "confirm", "turn": CONSUMED, "next": "confirm"}
+        return {"eligibility_result": result, "face_match": face, "pending_step": "eligibility", "turn": CONSUMED,
+                "next": None}
+    return {"eligibility_result": result, "face_match": face, "pending_step": "confirm", "turn": CONSUMED,
+            "next": "confirm"}
+
+
+async def compare_faces(spec: ProductSpec, state: AppState) -> dict[str, Any]:
+    """Compare the face on the identity document with the face on the PAN card (no threshold)."""
+    id_doc, pan_doc = face_match.identity_and_pan(spec)
+
+    async def side(doc: Any) -> tuple[dict[str, Any] | None, list[tuple[dict[str, Any], list[int]]]]:
+        if doc is None:
+            return None, []
+        items = []
+        for a in state.assignments:
+            if a.get("doc_id") == doc.doc_id and (rec := await asyncio.to_thread(files.get, a["file_id"],
+                                                                                 state.session_id)):
+                items.append((rec, a.get("pages") or []))
+        return {"doc_id": doc.doc_id, "name": doc.name}, items
+
+    status_id = f"faces-{uuid.uuid4().hex[:12]}"
+    ui.status(status_id, "Comparing photos on the identity document and PAN card", "busy")
+    try:
+        face = await asyncio.to_thread(face_match.compare, await side(id_doc), await side(pan_doc))
+    except Exception as e:  # noqa: BLE001 - an unreadable image must not stop the eligibility check
+        log.warning("Face match failed: %s", e)
+        face = {"status": face_match.NO_FACE, "confidence": None, "similarity": None, "method": face_match.METHOD,
+                "note": "The photos could not be compared.", "identity": {}, "pan": {}}
+    done = face["status"] == face_match.COMPARED
+    ui.status(status_id, f"Photos compared: {round(face['confidence'] * 100)}% match confidence" if done
+              else "Photos could not be compared", "done" if done else "error")
+    return face
 
 
 # ---------- confirm, edit, submit ----------
@@ -811,6 +847,8 @@ def snapshot(spec: ProductSpec, state: AppState) -> dict[str, Any]:
     docs = {d.doc_id: d.name for d in spec.documents}
     facts = []
     for key, f in state.extracted_facts.items():
+        if face_match.is_photo_key(key):
+            continue  # reported by the face match in the eligibility result
         fs = fspecs.get(key)
         facts.append({"key": key, "description": fs[0].description if fs else key, "value": f.get("value"),
                       "display": display(key, f.get("value")) if f.get("value") is not None else "Not found",
@@ -875,6 +913,25 @@ async def other_node(state: AppState) -> dict[str, Any]:
 
 
 # ---------- graph ----------
+# Where each node can hand over within a turn (the "next" values it returns); every node can also end the
+# turn (END). Declared per node so the drawn graph shows only the real transitions, and an undeclared
+# "next" fails loudly instead of being followed. Keep in sync with the nodes' returns.
+FOLLOWS: dict[str, list[str]] = {
+    "qna": sorted(set(router.STEP_NODE.values())),  # re-prompts the step in progress
+    "product": ["category"],
+    "category": ["details"],
+    "details": ["requirements"],
+    "requirements": ["eligibility"],
+    "documents": ["extract"],
+    "extract": ["eligibility"],
+    "eligibility": ["confirm"],
+    "confirm": [],
+    "edit": ["details", "requirements", "extract"],
+    "submit": ["eligibility"],
+    "other": [],
+}
+
+
 def build():
     g = StateGraph(AppState)
     g.add_node("router", route_node)
@@ -887,7 +944,7 @@ def build():
     g.add_edge(START, "router")
     g.add_conditional_edges("router", after_router, {n: n for n in impl})
     for name in impl:
-        g.add_conditional_edges(name, follow, {**{n: n for n in impl}, END: END})
+        g.add_conditional_edges(name, follow, {**{n: n for n in FOLLOWS[name]}, END: END})
     return g.compile()
 
 

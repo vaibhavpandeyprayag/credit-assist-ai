@@ -3,7 +3,6 @@
 Only the fields listed for the document are extracted. A value whose source_snippet does not occur in
 the page text is rejected. Bank statements: services/statement.py parses the rows in code, the LLM only
 labels narrations the keywords leave ambiguous (in batches), and code computes every aggregate field.
-Results are cached by file hash.
 """
 from __future__ import annotations
 
@@ -49,12 +48,8 @@ async def _llm_fields(record: dict[str, Any], pages: list[PageContent], doc: Doc
                       fields: list[Any]) -> dict[str, dict[str, Any]]:
     schema = schemas.fields_schema(fields)
     instructions = prompts.extract(doc.name, doc.hint)
-    parts = [[p.number for p in pages], instructions, schema]
-    data = await asyncio.to_thread(files.cache_get, "extraction", record["sha256"], parts)
-    if data is None:
-        data = await llm.structured(schema, llm.messages(content_parts(record["name"], pages), instructions), "low",
-                                    name="fields")
-        await asyncio.to_thread(files.cache_put, "extraction", record["sha256"], parts, data)
+    data = await llm.structured(schema, llm.messages(content_parts(record["name"], pages), instructions), "low",
+                                name="fields")
     texts = {p.number: (p.text, True) if p.source == "text" else (await asyncio.to_thread(ocr_text, p), False)
              for p in pages}
     out = {}
@@ -110,11 +105,7 @@ async def _label_ambiguous(record: dict[str, Any], rows: list[dict[str, Any]], r
         content = "TRANSACTIONS\n" + "\n".join(
             f"{i}: {rows[i]['narration'][:160]} | {'debit' if rows[i]['debit'] else 'credit'}" for i in idx)
         instructions = prompts.label_narrations(listing)
-        parts = [content, instructions]
-        data = await asyncio.to_thread(files.cache_get, "narrations", record["sha256"], parts)
-        if data is None:
-            data = await llm.structured(schema, llm.messages(content, instructions), "low", name="narrations")
-            await asyncio.to_thread(files.cache_put, "narrations", record["sha256"], parts, data)
+        data = await llm.structured(schema, llm.messages(content, instructions), "low", name="narrations")
         for item in data.get("rows", []):
             i = item.get("index")
             if i in idx and item.get("label") in names:

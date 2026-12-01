@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { homeFor, useAuth } from "./auth/AuthContext";
 import { startNewChat } from "./hooks/useAssistant";
-import { reindexAnalysisPolicy } from "./api";
+import { reindexAnalysisPolicy, reindexCorpus } from "./api";
 import { ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon } from "./components/icons";
 import AppShell, { type AccountAction, type NavItem } from "./components/layout/AppShell";
 import ApplicationReportView from "./screens/ApplicationReportView";
@@ -21,6 +21,21 @@ const RM_NAV: NavItem[] = [
 ];
 
 const UW_NAV: NavItem[] = [{ to: "/uw", label: "Application queue", Icon: InboxIcon }];
+
+// In the menu that opens from the Relationship Manager's name.
+const RM_ACCOUNT_ACTIONS: AccountAction[] = [
+  {
+    label: "Re-index policies",
+    busyLabel: "Re-indexing...",
+    Icon: RefreshIcon,
+    confirm:
+      "Re-index the policy documents?\n\nThis deletes ALL indexed policy chunks, then reads and indexes every PDF in the policy folder again. It takes a minute or two.",
+    run: async () => {
+      const r = await reindexCorpus();
+      return `${r.files.length} PDFs, ${r.chunks_ingested} chunks indexed.`;
+    },
+  },
+];
 
 // In the menu that opens from the Underwriter's name.
 const UW_ACCOUNT_ACTIONS: AccountAction[] = [
@@ -66,7 +81,7 @@ export default function App() {
         path="/rm"
         element={
           <RequireRole role="rm">
-            <AppShell nav={RM_NAV} />
+            <AppShell nav={RM_NAV} accountActions={RM_ACCOUNT_ACTIONS} />
           </RequireRole>
         }
       >

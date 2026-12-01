@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import ChatComposer from "../../components/chat/ChatComposer";
-import MessageBubble, { Avatar, TypingIndicator } from "../../components/chat/MessageBubble";
+import MessageBubble, { TypingIndicator } from "../../components/chat/MessageBubble";
 import { useAnalyticsChat } from "../../hooks/useAnalyticsChat";
 
 // The same column as the breadcrumb and tabs above it, so the page lines up.
@@ -25,16 +25,6 @@ export default function AnalyticsChat({ number, onDecided }: { number: string; o
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="border-y border-line/70 bg-white">
-        <div className={COLUMN + " flex items-start gap-3 py-3"}>
-          <Avatar />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold text-charcoal">Analytics assistant</h2>
-            <p className="text-xs text-charcoal/60">Answers from this application's data and the analysis policy · {number}</p>
-          </div>
-        </div>
-      </header>
-
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
         <div className={COLUMN + " space-y-5 py-6"} role="log" aria-live="polite" aria-label="Analytics conversation">
           {chat.messages.map((m, i) => (

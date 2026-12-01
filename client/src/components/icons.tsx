@@ -277,3 +277,9 @@ export const ChartIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M7 16v-5M12 16V7M17 16v-8" />
   </svg>
 );
+
+export const PaperclipIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8" />
+  </svg>
+);

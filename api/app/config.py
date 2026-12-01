@@ -20,7 +20,6 @@ class Settings(BaseSettings):
     # --- OpenAI (chat) and embeddings (any OpenAI-compatible endpoint) ---
     openai_api_key: str
     openai_model: str
-    openai_timeout_seconds: float = 120
     embedding_api_key: str | None = None  # falls back to OPENAI_API_KEY
     embedding_base_url: str | None = None  # falls back to OpenAI
     embedding_model: str = "text-embedding-3-small"
@@ -31,7 +30,7 @@ class Settings(BaseSettings):
     vector_index: str = "policy_chunks_vector"
     search_index: str = "policy_chunks_search"
     retrieval_top_k: int = 8
-    retrieval_min_score: float = 0.86
+    retrieval_min_score: float = 0.76
 
     # --- analysis policy corpus (underwriter analytics); indexed like the bank policy, in its own collection ---
     analysis_policy_dir: str = "/api/corpus/AnalysisPolicyDocs/"

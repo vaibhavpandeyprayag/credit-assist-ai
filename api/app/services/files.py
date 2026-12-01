@@ -1,14 +1,11 @@
-"""Uploaded files: bytes in GridFS (bucket "files"), metadata in the `files` collection, page reading,
-and the on-disk cache of classification and extraction results keyed by file hash."""
+"""Uploaded files: bytes in GridFS (bucket "files"), metadata in the `files` collection, and page reading."""
 from __future__ import annotations
 
 import hashlib
-import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.config import CACHE_DIR, settings
 from app.db import FILES, collection, gridfs
 from app.services.pages import PageContent, UnreadableFile, read_pages
 
@@ -16,7 +13,6 @@ MB = 1024 * 1024
 MAX_FILE_MB = 10
 ACCEPT = {".pdf": ("pdf", "application/pdf", b"%PDF"), ".png": ("image", "image/png", b"\x89PNG"),
           ".jpg": ("image", "image/jpeg", b"\xff\xd8\xff"), ".jpeg": ("image", "image/jpeg", b"\xff\xd8\xff")}
-CACHE_VERSION = "1"
 
 
 class UploadError(ValueError):
@@ -88,26 +84,3 @@ def pages(record: dict[str, Any], wanted: list[int] | None = None) -> list[PageC
 
 def page_text(pages_: list[PageContent]) -> dict[int, str]:
     return {p.number: p.text for p in pages_ if p.source == "text"}
-
-
-# ---------- result cache (classification / extraction), by file hash ----------
-def _cache_path(kind: str, file_sha: str, parts: Any) -> Any:
-    key = hashlib.sha256(json.dumps([CACHE_VERSION, settings.openai_model, kind, file_sha, parts], sort_keys=True,
-                                    default=str).encode()).hexdigest()
-    return CACHE_DIR / "documents" / kind / f"{key}.json"
-
-
-def cache_get(kind: str, file_sha: str, parts: Any) -> Any | None:
-    path = _cache_path(kind, file_sha, parts)
-    if path.is_file():
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except ValueError:
-            return None
-    return None
-
-
-def cache_put(kind: str, file_sha: str, parts: Any, value: Any) -> None:
-    path = _cache_path(kind, file_sha, parts)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, default=str), encoding="utf-8")

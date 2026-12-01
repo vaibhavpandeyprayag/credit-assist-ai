@@ -1,5 +1,15 @@
 import { AUTH_EXPIRED_EVENT, getToken } from "./auth/session";
-import type { Action, ApplicationReport, ApplicationRow, DecisionKind, RmDashboard, Role, Session, UploadResult } from "./types";
+import type {
+  Action,
+  ApplicationReport,
+  ApplicationRow,
+  DecisionKind,
+  RevertFollowUp,
+  RmDashboard,
+  Role,
+  Session,
+  UploadResult,
+} from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
@@ -96,9 +106,24 @@ async function postJson<T>(path: string, body: unknown, fallback: string): Promi
 export const decideApplication = (number: string, decision: DecisionKind, reason: string) =>
   postJson<ApplicationReport>(`/applications/${encodeURIComponent(number)}/decision`, { decision, reason }, "The decision could not be saved. Please try again.");
 
-/** An AI-drafted reason for the decision (nothing is recorded). */
+/** An open item of the application (status Unknown or Refer), as the underwriter reviews it. */
+export interface ReviewItem {
+  kind: "check" | "value" | "guide"; // a rule check, a value the applicant confirmed, an analysis-guide finding
+  id: string;
+  item: string;
+  value: string;
+  status: string;
+  reason: string; // why it is open
+  todo: string; // what the Relationship Manager must do to clear it
+  waivable: boolean; // may the underwriter pass it on their own authority
+  waiver: string; // why (or why not), in the policy's terms
+}
+
+/** The reason to show for a decision (nothing is recorded): generated from the open items for approve and revert
+ *  (`items`: passed on authority / asked from the RM; `blocking`: items approve can't waive), AI-drafted for reject. */
 export const draftDecisionReason = (number: string, decision: DecisionKind, note = "") =>
-  postJson<{ reason: string }>(`/applications/${encodeURIComponent(number)}/decision/draft`, { decision, note }, "Could not draft a reason. Please write one.");
+  postJson<{ reason: string; items: ReviewItem[]; blocking: ReviewItem[]; blocked_message: string }>(
+    `/applications/${encodeURIComponent(number)}/decision/draft`, { decision, note }, "Could not draft a reason. Please write one.");
 
 // ---------- chat ----------
 /** POST /api/chat and read the server-sent events as they arrive. */
@@ -178,16 +203,47 @@ export async function reindexAnalysisPolicy(): Promise<ReindexResult> {
   return res.json() as Promise<ReindexResult>;
 }
 
+// ---------- revert follow-up (Relationship Managers) ----------
+/** The follow-up on a reverted application: its conversation so far and its upload session. */
+export const getRevertFollowUp = (number: string, signal?: AbortSignal) =>
+  getJson<RevertFollowUp>(`/applications/${encodeURIComponent(number)}/revert`, "Could not load the follow-up.", signal);
+
+/** POST /api/applications/{number}/revert/chat: one turn of the follow-up, as server-sent events. */
+export async function streamRevert(
+  number: string,
+  input: { message?: string; action?: Action },
+  onEvent: (e: ChatEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await send(
+    `/applications/${encodeURIComponent(number)}/revert/chat`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify(input),
+      signal,
+    },
+    "I can't reach the server right now. Please check your connection and try again.",
+  );
+  if (!res.ok) return readError(res, "Your message could not be sent. Please try again.");
+  return readEvents(res, onEvent);
+}
+
 // ---------- analytics chat (Underwriters) ----------
 export interface AnalyticsTurn {
   role: "user" | "assistant";
   text: string;
 }
 
+/** A confirmation card awaiting an answer, sent with a typed reply (a "yes" confirms it). */
+export type PendingCard =
+  | { type: "decision"; decision: DecisionKind; reason: string }
+  | { type: "allowance"; rule_id: string; note: string };
+
 /** POST /api/applications/{number}/analytics/chat; the conversation so far is sent with each question. */
 export async function streamAnalytics(
   number: string,
-  input: { message?: string; action?: Action; history: AnalyticsTurn[] },
+  input: { message?: string; action?: Action; history: AnalyticsTurn[]; pending?: PendingCard },
   onEvent: (e: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

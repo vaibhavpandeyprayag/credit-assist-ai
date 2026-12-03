@@ -3,10 +3,10 @@ import type {
   Action,
   ApplicationReport,
   ApplicationRow,
-  DecisionKind,
-  RevertFollowUp,
+  ChatSessionRow,
   RmDashboard,
   Role,
+  SavedMessage,
   Session,
   UploadResult,
 } from "./types";
@@ -36,7 +36,7 @@ async function readError(res: Response, fallback: string): Promise<never> {
   throw new Error(detail);
 }
 
-async function getJson<T>(path: string, fallback: string, signal?: AbortSignal): Promise<T> {
+export async function getJson<T>(path: string, fallback: string, signal?: AbortSignal): Promise<T> {
   const res = await send(path, { signal });
   if (!res.ok) return readError(res, fallback);
   return res.json() as Promise<T>;
@@ -95,37 +95,24 @@ export async function downloadReport(number: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ---------- underwriter decision ----------
-async function postJson<T>(path: string, body: unknown, fallback: string): Promise<T> {
-  const res = await send(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok) return readError(res, fallback);
-  return res.json() as Promise<T>;
-}
-
-/** Record approve / revert / reject with its reason; returns the updated report. */
-export const decideApplication = (number: string, decision: DecisionKind, reason: string) =>
-  postJson<ApplicationReport>(`/applications/${encodeURIComponent(number)}/decision`, { decision, reason }, "The decision could not be saved. Please try again.");
-
-/** An open item of the application (status Unknown or Refer), as the underwriter reviews it. */
-export interface ReviewItem {
-  kind: "check" | "value" | "guide"; // a rule check, a value the applicant confirmed, an analysis-guide finding
-  id: string;
-  item: string;
-  value: string;
-  status: string;
-  reason: string; // why it is open
-  todo: string; // what the Relationship Manager must do to clear it
-  waivable: boolean; // may the underwriter pass it on their own authority
-  waiver: string; // why (or why not), in the policy's terms
-}
-
-/** The reason to show for a decision (nothing is recorded): generated from the open items for approve and revert
- *  (`items`: passed on authority / asked from the RM; `blocking`: items approve can't waive), AI-drafted for reject. */
-export const draftDecisionReason = (number: string, decision: DecisionKind, note = "") =>
-  postJson<{ reason: string; items: ReviewItem[]; blocking: ReviewItem[]; blocked_message: string }>(
-    `/applications/${encodeURIComponent(number)}/decision/draft`, { decision, note }, "Could not draft a reason. Please write one.");
-
 // ---------- chat ----------
+export const getChatSessions = (signal?: AbortSignal) =>
+  getJson<{ sessions: ChatSessionRow[]; count: number }>("/chat/sessions", "Could not load your conversations.", signal);
+
+export const getChatSession = (sessionId: string, signal?: AbortSignal) =>
+  getJson<{ session_id: string; messages: SavedMessage[] }>(
+    `/chat/sessions/${encodeURIComponent(sessionId)}`,
+    "Could not open this conversation.",
+    signal,
+  );
+
+/** DELETE /api/chat/sessions/{id}: the conversation and the documents uploaded in it. */
+export async function deleteChatSession(sessionId: string): Promise<{ files_deleted: number }> {
+  const res = await send(`/chat/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  if (!res.ok) return readError(res, "Could not delete this conversation. Please try again.");
+  return res.json() as Promise<{ files_deleted: number }>;
+}
+
 /** POST /api/chat and read the server-sent events as they arrive. */
 export async function streamChat(
   sessionId: string,
@@ -194,69 +181,4 @@ export async function reindexCorpus(): Promise<ReindexResult> {
   const res = await send("/corpus/reindex", { method: "POST" });
   if (!res.ok) return readError(res, "Re-index failed. Please try again.");
   return res.json() as Promise<ReindexResult>;
-}
-
-/** POST /api/corpus/analysis/reindex (Underwriters): delete the analysis-policy index and index its PDFs again. */
-export async function reindexAnalysisPolicy(): Promise<ReindexResult> {
-  const res = await send("/corpus/analysis/reindex", { method: "POST" });
-  if (!res.ok) return readError(res, "Re-index failed. Please try again.");
-  return res.json() as Promise<ReindexResult>;
-}
-
-// ---------- revert follow-up (Relationship Managers) ----------
-/** The follow-up on a reverted application: its conversation so far and its upload session. */
-export const getRevertFollowUp = (number: string, signal?: AbortSignal) =>
-  getJson<RevertFollowUp>(`/applications/${encodeURIComponent(number)}/revert`, "Could not load the follow-up.", signal);
-
-/** POST /api/applications/{number}/revert/chat: one turn of the follow-up, as server-sent events. */
-export async function streamRevert(
-  number: string,
-  input: { message?: string; action?: Action },
-  onEvent: (e: ChatEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await send(
-    `/applications/${encodeURIComponent(number)}/revert/chat`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(input),
-      signal,
-    },
-    "I can't reach the server right now. Please check your connection and try again.",
-  );
-  if (!res.ok) return readError(res, "Your message could not be sent. Please try again.");
-  return readEvents(res, onEvent);
-}
-
-// ---------- analytics chat (Underwriters) ----------
-export interface AnalyticsTurn {
-  role: "user" | "assistant";
-  text: string;
-}
-
-/** A confirmation card awaiting an answer, sent with a typed reply (a "yes" confirms it). */
-export type PendingCard =
-  | { type: "decision"; decision: DecisionKind; reason: string }
-  | { type: "allowance"; rule_id: string; note: string };
-
-/** POST /api/applications/{number}/analytics/chat; the conversation so far is sent with each question. */
-export async function streamAnalytics(
-  number: string,
-  input: { message?: string; action?: Action; history: AnalyticsTurn[]; pending?: PendingCard },
-  onEvent: (e: ChatEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await send(
-    `/applications/${encodeURIComponent(number)}/analytics/chat`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(input),
-      signal,
-    },
-    "I can't reach the server right now. Please check your connection and try again.",
-  );
-  if (!res.ok) return readError(res, "Your question could not be sent. Please try again.");
-  return readEvents(res, onEvent);
 }

@@ -1,11 +1,9 @@
-"""Re-indexing the policy corpora.
+"""Re-indexing the policy corpus.
 
     POST /api/corpus/reindex            delete every bank-policy chunk, then index all PDFs in POLICY_DIR again
-    POST /api/corpus/analysis/reindex   the same for the analysis guides in ANALYSIS_POLICY_DIR (Underwriters only)
 
 Chat sessions and submitted applications are kept. Compiled specs are keyed by the bank-policy corpus hash, so
-changed policies are compiled again on next use; unchanged PDFs keep their cached specs. The analysis guides
-live in their own collection, so re-indexing them never touches the bank-policy index or the compiled specs.
+changed policies are compiled again on next use; unchanged PDFs keep their cached specs.
 """
 import asyncio
 import logging
@@ -15,7 +13,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 
 from app import llm
-from app.api.auth import current_user, require_role
+from app.api.auth import current_user
 from app.config import settings
 from app.rag import ingest
 from app.specs import compiler
@@ -23,7 +21,6 @@ from app.specs import compiler
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/corpus", tags=["corpus"], dependencies=[Depends(current_user)])
 _running = asyncio.Lock()
-_analysis_running = asyncio.Lock()
 
 
 async def _run(lock: asyncio.Lock, job: Callable[[], Awaitable[dict]], folder: Path) -> dict:
@@ -49,8 +46,3 @@ async def reindex() -> dict:
     result = await _run(_running, ingest.reindex, settings.policy_path)
     compiler.clear_memory()  # products, categories and specs follow the new corpus hash
     return result
-
-
-@router.post("/analysis/reindex", dependencies=[Depends(require_role("uw"))])
-async def reindex_analysis() -> dict:
-    return await _run(_analysis_running, ingest.reindex_analysis, settings.analysis_policy_path)

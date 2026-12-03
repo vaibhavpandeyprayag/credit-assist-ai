@@ -61,6 +61,8 @@ function TableBlock({ block }: BlockProps) {
                 {row.map((cell, j) => (
                   <td key={j} className="px-3 py-2">
                     {j === statusCol ? <Pill text={String(cell)} /> : String(cell ?? "")}
+                    {/* A small note under the first cell, e.g. the policy file a rule was read from. */}
+                    {j === 0 && block.row_notes?.[i] && <span className="mt-0.5 block text-xs text-charcoal/50">{block.row_notes[i]}</span>}
                   </td>
                 ))}
               </tr>
@@ -68,7 +70,8 @@ function TableBlock({ block }: BlockProps) {
           </tbody>
         </table>
       </div>
-      <Why why={block.why} />
+      {/* A table that names each row's source (row_notes) needs no source line under it. */}
+      {!block.row_notes && <Why why={block.why} />}
     </div>
   );
 }
@@ -228,6 +231,20 @@ function ConfidenceChip({ value, threshold = 0.8 }: { value: number | null | und
   );
 }
 
+/** The rows grouped by their document, in the order the documents first appear (the server sends them in the
+ *  order of the required documents). Other editable tables stay one ungrouped list. */
+function groups(rows: Record<string, any>[], byDocument: boolean): { name: string; rows: Record<string, any>[] }[] {
+  if (!byDocument) return [{ name: "", rows }];
+  const out: { name: string; rows: Record<string, any>[] }[] = [];
+  for (const r of rows) {
+    const name = String(r.document ?? "Other");
+    const g = out.find((x) => x.name === name);
+    if (g) g.rows.push(r);
+    else out.push({ name, rows: [r] });
+  }
+  return out;
+}
+
 function EditableTableBlock({ block, active, act }: BlockProps) {
   const rows = block.rows as Record<string, any>[];
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -254,8 +271,20 @@ function EditableTableBlock({ block, active, act }: BlockProps) {
               ))}
             </tr>
           </thead>
-          <tbody>
-            {rows.map((r) => {
+          {/* Values read from documents: one group per required document, headed by its name. */}
+          {groups(rows, isFields).map((g) => (
+          <tbody key={g.name || "all"}>
+            {g.name && (
+              <tr className="border-t border-line">
+                <th scope="rowgroup" colSpan={(block.columns as string[]).length} className="bg-primary/5 px-3 py-2 text-left text-xs font-semibold text-deep">
+                  {g.name}
+                  <span className="ml-2 font-normal text-charcoal/55">
+                    {g.rows.length} field{g.rows.length === 1 ? "" : "s"}
+                  </span>
+                </th>
+              </tr>
+            )}
+            {g.rows.map((r) => {
               const id = `${block.id}-${r.key}`;
               const current = edits[r.key] ?? "";
               const input =
@@ -317,9 +346,18 @@ function EditableTableBlock({ block, active, act }: BlockProps) {
                           </div>
                         )}
                       </td>
+                      {/* Source: the bank policy document (and page) that defines the field; below it, the page
+                          of the uploaded document the value was read from. */}
                       <td className="px-3 py-2 text-charcoal/80">
-                        {r.document}
-                        {r.page != null && <span className="text-charcoal/50"> (page {r.page})</span>}
+                        {r.policy?.source ? (
+                          <span>
+                            {r.policy.source}
+                            {r.policy.page != null && <span className="text-charcoal/50">, page {r.policy.page}</span>}
+                          </span>
+                        ) : (
+                          "-"
+                        )}
+                        {r.page != null && <span className="block text-xs text-charcoal/50">Read from page {r.page}</span>}
                       </td>
                     </>
                   ) : (
@@ -329,6 +367,7 @@ function EditableTableBlock({ block, active, act }: BlockProps) {
               );
             })}
           </tbody>
+          ))}
         </table>
       </div>
       <p className="text-xs text-charcoal/60">
@@ -489,131 +528,6 @@ function ApplicationCard({ block }: BlockProps) {
   );
 }
 
-// ---------- decision (analytics chat) ----------
-const DECISION_SOLID: Record<string, string> = {
-  approve: "bg-emerald-700 hover:bg-emerald-800 focus-visible:ring-emerald-200",
-  revert: "bg-amber-700 hover:bg-amber-800 focus-visible:ring-amber-200",
-  reject: "bg-red-700 hover:bg-red-800 focus-visible:ring-red-200",
-};
-const DECISION_EDGE: Record<string, string> = { approve: "border-l-emerald-600", revert: "border-l-amber-500", reject: "border-l-red-600" };
-
-/** Confirm an underwriter decision asked for in the chat: the reason is editable; nothing is recorded until Confirm. */
-function DecisionBlock({ block, active, act }: BlockProps) {
-  const id = useId();
-  const [reason, setReason] = useState<string>(block.reason ?? "");
-  const [error, setError] = useState("");
-  const decision = block.decision as string;
-  const label = block.label as string;
-
-  function confirm(e: FormEvent) {
-    e.preventDefault();
-    if (block.reason_required && !reason.trim()) {
-      setError("Please give a reason. The Relationship Manager will see it.");
-      return;
-    }
-    act({ type: "confirm_decision", decision, reason: reason.trim(), label: `Confirm: ${label}` });
-  }
-
-  return (
-    <form onSubmit={confirm} className={CARD + " space-y-3 border-l-4 " + (DECISION_EDGE[decision] ?? "")}>
-      <label htmlFor={id} className="block text-sm font-semibold text-charcoal">
-        {decision === "approve" ? "Approval summary" : decision === "revert" ? "Remark for the Relationship Manager" : "Reason for the Relationship Manager"}
-        {block.reason_required && <span className="text-red-700"> *</span>}
-      </label>
-      <textarea
-        id={id}
-        value={reason}
-        onChange={(e) => {
-          setReason(e.target.value);
-          setError("");
-        }}
-        disabled={!active}
-        rows={Math.min(10, Math.max(4, reason.split("\n").length + 1))}
-        maxLength={2000}
-        className={INPUT + " resize-y leading-relaxed disabled:bg-surface/60 disabled:text-charcoal/70"}
-      />
-      {block.drafted && (
-        <p className="text-xs text-charcoal/55">
-          {block.generated
-            ? "Generated from the open items of the application. Check it before you confirm."
-            : "AI-drafted from the application and policy. Check it before you confirm."}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={!active}
-          className={"rounded-full px-4 py-1.5 text-sm font-semibold text-white transition focus:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:bg-line " + (DECISION_SOLID[decision] ?? "bg-primary")}
-        >
-          Confirm: {label}
-        </button>
-        <button type="button" disabled={!active} onClick={() => act({ type: "cancel_decision", label: "Cancel" })} className={BTN}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** Confirm letting an open check pass, marked as allowed by the underwriter. The missing value is not filled in;
- *  the note (editable) is kept with the marker. Nothing changes until Confirm. */
-function AllowanceBlock({ block, active, act }: BlockProps) {
-  const id = useId();
-  const [note, setNote] = useState<string>(block.note ?? "");
-  const needs = (block.needs as string[] | undefined) ?? [];
-
-  function confirm(e: FormEvent) {
-    e.preventDefault();
-    act({ type: "confirm_allow", rule_id: block.rule_id, note: note.trim(), label: `Confirm: allow ${block.rule_id}` });
-  }
-
-  return (
-    <form onSubmit={confirm} className={CARD + " space-y-3 border-l-4 border-l-primary"}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs font-semibold text-deep">{block.rule_id}</span>
-        <span className="text-sm font-semibold text-charcoal">{block.text}</span>
-        <Pill text={block.status} />
-        <span aria-hidden className="text-charcoal/40">→</span>
-        <Pill text="Pass" />
-      </div>
-      {needs.length > 0 && (
-        <p className="text-xs text-charcoal/60">
-          Stays empty in the application: <span className="font-mono">{needs.join(", ")}</span>
-        </p>
-      )}
-      <label htmlFor={id} className="block text-sm font-semibold text-charcoal">
-        Your note (kept with the "allowed by underwriter" marker)
-      </label>
-      <textarea
-        id={id}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        disabled={!active}
-        rows={Math.min(6, Math.max(2, note.split("\n").length + 1))}
-        maxLength={1000}
-        className={INPUT + " resize-y leading-relaxed disabled:bg-surface/60 disabled:text-charcoal/70"}
-      />
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={!active}
-          className="rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-deep focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:bg-line"
-        >
-          Confirm: allow {block.rule_id}
-        </button>
-        <button type="button" disabled={!active} onClick={() => act({ type: "cancel_allow", label: "Cancel" })} className={BTN}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
-
 function TextBlock({ block }: BlockProps) {
   return <p className="text-sm">{block.text}</p>;
 }
@@ -630,8 +544,6 @@ const RENDERERS: Record<string, (p: BlockProps) => JSX.Element> = {
   progress: ProgressBlock,
   result_card: ResultCard,
   application_card: ApplicationCard,
-  decision: DecisionBlock,
-  allowance: AllowanceBlock,
 };
 
 export default function BlockView(props: BlockProps) {

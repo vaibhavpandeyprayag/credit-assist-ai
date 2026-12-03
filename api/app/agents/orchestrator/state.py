@@ -71,6 +71,46 @@ def load(session_id: str) -> tuple[AppState, list[dict[str, Any]]]:
     return AppState.model_validate({**doc.get("state", {}), "session_id": session_id}), doc.get("messages", [])
 
 
+TITLE_LENGTH = 80
+
+
+def list_for(owner: str, limit: int = 100) -> list[dict[str, Any]]:
+    """The owner's conversations that have at least one message, most recently active first."""
+    docs = collection(SESSIONS).aggregate([
+        {"$match": {"owner": owner, "messages.0": {"$exists": True}}},
+        {"$sort": {"updated_at": -1}},
+        {"$limit": limit},
+        {"$project": {
+            "created_at": 1, "updated_at": 1, "message_count": {"$size": "$messages"},
+            "first_user": {"$arrayElemAt": [{"$filter": {"input": "$messages", "as": "m",
+                                                         "cond": {"$eq": ["$$m.role", "user"]}}}, 0]},
+            "product": "$state.product.name", "application_number": "$state.application_number",
+            "pending_step": "$state.pending_step",
+        }},
+    ])
+    out = []
+    for d in docs:
+        title = ((d.get("first_user") or {}).get("text") or "").strip() or "Conversation"
+        out.append({"session_id": d["_id"], "title": title[:TITLE_LENGTH],
+                    "created_at": d.get("created_at"), "updated_at": d.get("updated_at"),
+                    "message_count": d.get("message_count", 0), "product": d.get("product"),
+                    "application_number": d.get("application_number"), "pending_step": d.get("pending_step")})
+    return out
+
+
+def transcript(session_id: str) -> tuple[str | None, list[dict[str, Any]]]:
+    """(owner, saved messages) of a conversation; (None, []) when it does not exist."""
+    doc = collection(SESSIONS).find_one({"_id": session_id}, {"owner": 1, "messages": 1})
+    if not doc:
+        return None, []
+    return doc.get("owner"), doc.get("messages", [])
+
+
+def delete(session_id: str) -> bool:
+    """Delete a conversation (its messages and workflow state). True when it existed."""
+    return collection(SESSIONS).delete_one({"_id": session_id}).deleted_count == 1
+
+
 def save(state: AppState, new_messages: list[dict[str, Any]]) -> None:
     now = datetime.now(timezone.utc)
     data = state.model_dump(exclude={"turn", "route", "next"})

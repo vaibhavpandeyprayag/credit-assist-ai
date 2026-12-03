@@ -66,7 +66,7 @@ def test_missing_input_is_unknown():
 
 
 @pytest.mark.parametrize("src", [
-    "a * 2 + b", "a > 1 and b > 1", "a > 1 or b > 1", "not b", "min(a, b)", "abs(b)",
+    "a * 2 + b", "a > 1 and b > 1", "a > 10 or b > 1", "not b", "min(a, b)", "abs(b)",
     "emi(a, b, 12)", "b in ['x']", "round(b, 2)", "if(b > 1, 1, 0)",
 ])
 def test_unknown_propagates(src):
@@ -78,6 +78,20 @@ def test_if_evaluates_only_selected_branch():
     assert evaluate(src, {"property_type": "Completed"}) is True
     assert evaluate(src, {"property_type": "Under construction"}) is UNKNOWN
     assert evaluate(src, {"property_type": "under construction", "plan": "yes"}) is True
+
+
+def test_known_part_decides_and_or():
+    # False and Unknown is False; True or Unknown is True; otherwise a missing part stays Unknown.
+    assert evaluate("a > 10 and b < 3", {"a": 5}) is False
+    assert evaluate("a > 1 or b < 3", {"a": 5}) is True
+    assert evaluate("a > 1 and b < 3", {"a": 5}) is UNKNOWN
+    assert evaluate("a > 10 or b < 3", {"a": 5}) is UNKNOWN
+    assert evaluate("a > 1 and b < 3", {"a": 5, "b": 1}) is True
+    assert evaluate("a > 10 or b < 3", {"a": 5, "b": 9}) is False
+    # The round-tripping rule: amounts differ by 52.42 %, gap in days missing -> the rule passes.
+    src = "not (round_trip_amount_variance_pct <= 2 and round_trip_gap_days <= 3)"
+    assert evaluate(src, {"round_trip_amount_variance_pct": 52.42}) is True
+    assert evaluate(src, {"round_trip_amount_variance_pct": 1.5}) is UNKNOWN
 
 
 def test_division_by_zero_is_unknown():
@@ -118,6 +132,26 @@ def test_years_between_and_today():
     v = evaluate("years_between(dob, today())", {"dob": "2000-06-20"}, today_fn=lambda: date(2026, 6, 20))
     assert math.floor(v) == 26
     assert evaluate("years_between('20-06-2000', '2026-06-19') < 26", {}) is True
+
+
+@pytest.mark.parametrize("month,today,months", [
+    ("2026-09", date(2026, 12, 1), 3),
+    ("2026-09", date(2026, 12, 31), 3),
+    ("2026-08", date(2026, 12, 3), 4),
+    ("2026-12", date(2026, 12, 3), 0),
+    ("2025-11", date(2026, 1, 15), 2),  # across a year end
+    ("2027-01", date(2026, 12, 3), -1),  # a month after today
+])
+def test_months_between_counts_calendar_months(month, today, months):
+    assert evaluate("months_between(m, today())", {"m": month}, today_fn=lambda: today) == months
+
+
+def test_salary_slip_recency_rule():
+    rule = "months_between(slip_month, today()) <= 3"
+    dec_3 = lambda: date(2026, 12, 3)  # noqa: E731
+    assert evaluate(rule, {"slip_month": "2026-09"}, today_fn=dec_3) is True
+    assert evaluate(rule, {"slip_month": "2026-08"}, today_fn=dec_3) is False
+    assert evaluate(rule, {}, today_fn=dec_3) is UNKNOWN
 
 
 # ---------- slab lookup ----------

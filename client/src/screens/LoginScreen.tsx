@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { homeFor, useAuth } from "../auth/AuthContext";
-import { BriefcaseIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, ScaleIcon, ShieldCheckIcon, SparkIcon, UserIcon } from "../components/icons";
+import { BriefcaseIcon, ChartIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, ScaleIcon, ShieldCheckIcon, SparkIcon, UserIcon } from "../components/icons";
 import type { Role } from "../types";
 
-const ROLES: { id: Role; label: string; hint: string; Icon: typeof UserIcon }[] = [
-  { id: "rm", label: "Relationship Manager", hint: "Originate and submit applications", Icon: BriefcaseIcon },
-  { id: "uw", label: "Underwriter", hint: "Review and decide applications", Icon: ScaleIcon },
+const ROLES: { id: Role; label: string; hint: string; placeholder: string; Icon: typeof UserIcon }[] = [
+  { id: "rm", label: "Relationship Manager", hint: "Originate and submit applications", placeholder: "e.g. rm1", Icon: BriefcaseIcon },
+  { id: "uw", label: "Underwriter", hint: "Review and decide applications", placeholder: "e.g. uw1", Icon: ScaleIcon },
+  { id: "admin", label: "Admin", hint: "Monitor system observability", placeholder: "e.g. admin", Icon: ChartIcon },
 ];
 
 const FEATURES = [
@@ -24,7 +25,7 @@ export default function LoginScreen() {
   const { user, login, notice } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const role: Role = params.get("as") === "uw" ? "uw" : "rm";
+  const role: Role = ROLES.find((r) => r.id === params.get("as"))?.id ?? "rm";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -110,7 +111,7 @@ export default function LoginScreen() {
           <h2 className="text-2xl font-semibold tracking-tight text-charcoal">Sign in</h2>
           <p className="mt-1.5 text-sm text-charcoal/60">Choose your workspace and sign in with your staff account.</p>
 
-          <div role="radiogroup" aria-label="Workspace" className="mt-7 grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 ring-1 ring-line/70">
+          <div role="radiogroup" aria-label="Workspace" className="mt-7 grid grid-cols-3 gap-2 rounded-2xl bg-white p-1.5 ring-1 ring-line/70">
             {ROLES.map(({ id, label, hint, Icon }) => {
               const on = role === id;
               return (
@@ -120,7 +121,7 @@ export default function LoginScreen() {
                   role="radio"
                   aria-checked={on}
                   onClick={() => {
-                    setParams(id === "uw" ? { as: "uw" } : {}, { replace: true });
+                    setParams(id === "rm" ? {} : { as: id }, { replace: true });
                     setError("");
                   }}
                   className={
@@ -151,7 +152,7 @@ export default function LoginScreen() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className={INPUT}
-                  placeholder={role === "rm" ? "e.g. rm1" : "e.g. uw1"}
+                  placeholder={ROLES.find((r) => r.id === role)!.placeholder}
                   aria-invalid={!!error || undefined}
                   aria-describedby={message ? "login-message" : undefined}
                 />

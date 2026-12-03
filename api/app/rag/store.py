@@ -1,10 +1,8 @@
 """Chunk collections in MongoDB Atlas: indexes, upsert, vector search and Atlas Search (adapted from the
 existing rag/store.py).
 
-Two corpora use the same code and the same index definitions, each in its own collection:
-POLICY (the bank policy, policy_chunks) and ANALYSIS (the underwriter analysis guides,
-analysis_policy_chunks). Every function takes the corpus and defaults to POLICY. A corpus without an
-Atlas Search index (ANALYSIS_SEARCH_INDEX empty) is searched by vector only.
+The corpus is POLICY (the bank policy, policy_chunks). Every function takes the corpus and defaults to it.
+A corpus without an Atlas Search index is searched by vector only.
 """
 import hashlib
 from dataclasses import dataclass
@@ -15,7 +13,7 @@ from pymongo.collection import Collection
 from pymongo.operations import SearchIndexModel
 
 from app.config import settings
-from app.db import ANALYSIS_CHUNKS, POLICY_CHUNKS, collection
+from app.db import POLICY_CHUNKS, collection
 from app.rag.models import Chunk, RetrievedChunk
 
 Filters = dict[str, Any] | None  # {"doc_id": "P01"} -> metadata.doc_id == "P01"
@@ -32,7 +30,6 @@ class Corpus:
 
 
 POLICY = Corpus(POLICY_CHUNKS, settings.vector_index, settings.search_index)
-ANALYSIS = Corpus(ANALYSIS_CHUNKS, settings.analysis_vector_index, settings.analysis_search_index or None)
 
 
 def _col(corpus: Corpus = POLICY) -> Collection:
@@ -140,9 +137,3 @@ def table_parts(chunk: Chunk, corpus: Corpus = POLICY) -> list[RetrievedChunk]:
                               "_id": {"$ne": chunk.id}}, {"embedding": 0})
     return [_to_chunk(d, "text") for d in docs]
 
-
-def document_chunks(doc_id: str, corpus: Corpus = POLICY) -> list[RetrievedChunk]:
-    """Every chunk of one source document (metadata.doc_id), in chunk-id order: for reading a short document,
-    such as one analysis guide, in full rather than by search."""
-    docs = _col(corpus).find({"metadata.doc_id": doc_id}, {"embedding": 0}).sort("_id", 1)
-    return [_to_chunk(d, "text") for d in docs]

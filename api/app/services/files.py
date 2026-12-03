@@ -6,6 +6,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from gridfs.errors import NoFile
+
 from app.db import FILES, collection, gridfs
 from app.services.pages import PageContent, UnreadableFile, read_pages
 
@@ -71,6 +73,20 @@ def get(file_id: str, session_id: str | None = None) -> dict[str, Any] | None:
     if session_id:
         query["session_id"] = session_id
     return collection(FILES).find_one(query)
+
+
+def delete_for_session(session_id: str) -> int:
+    """Delete every file uploaded in a session (bytes and metadata); returns how many were deleted."""
+    col, bucket = collection(FILES), gridfs()
+    count = 0
+    for record in col.find({"session_id": session_id}, {"gridfs_id": 1}):
+        try:
+            bucket.delete(record["gridfs_id"])
+        except NoFile:
+            pass  # bytes already gone: still remove the metadata
+        col.delete_one({"_id": record["_id"]})
+        count += 1
+    return count
 
 
 def data(record: dict[str, Any]) -> bytes:

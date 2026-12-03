@@ -559,7 +559,10 @@ def verification_table(spec: ProductSpec, facts: dict[str, dict[str, Any]]) -> d
             sensitive = display(f.key, value) != (str(value) if value is not None else "-") and isinstance(value, str)
             rows.append({
                 "key": f.key, "label": f.description, "document": docs.get(d.doc_id, d.doc_id),
-                "page": fact.get("source_page"), "value": None if sensitive else value,
+                # Where the field is defined: the bank policy document and its page (from the field's citation).
+                "policy": spec.citation(f.source_chunk_id),
+                "page": fact.get("source_page"),  # the page of the uploaded document the value was read from
+                "value": None if sensitive else value,
                 "display": display(f.key, value) if value is not None else "Not found",
                 "missing": value is None,  # only missing values get an input box in the chat
                 "confidence": fact.get("confidence"), "editable": True, "flagged": low or f.key in needed,
@@ -569,7 +572,8 @@ def verification_table(spec: ProductSpec, facts: dict[str, dict[str, Any]]) -> d
                 "options": f.allowed_values or None,
             })
     return {"type": "editable_table", "id": "verification",
-            "columns": ["Field", "Value (confidence)", "Document (page)"], "rows": rows,
+            # Rows are in the order of the required documents; the chat groups them under each document's name.
+            "columns": ["Field", "Value (confidence)", "Source (policy document, page)"], "rows": rows,
             "submit": {"label": "Confirm", "action": "confirm_fields"}, "threshold": settings.extract_confidence}
 
 
@@ -684,6 +688,13 @@ def meters(spec: ProductSpec, results: list[dict[str, Any]]) -> list[dict[str, A
     return out
 
 
+def policy_source(citation: dict[str, Any] | None) -> str:
+    """A rule's citation as "policy file, page N" ("" when it has none)."""
+    c = citation or {}
+    parts = [c.get("source"), f"page {c['page']}" if c.get("page") else None]
+    return ", ".join(str(p) for p in parts if p)
+
+
 def blocking_details(spec: ProductSpec, result: dict[str, Any], collected: dict[str, Any]) -> list[ApplicationDetail]:
     conds = {**{r.rule_id: r.condition for r in spec.rules}, **{c.check_id: c.condition for c in spec.cross_checks}}
     formulas = {m.key: m.formula for m in spec.metrics}
@@ -715,11 +726,13 @@ async def eligibility_node(state: AppState) -> dict[str, Any]:
         result["explanation"] = await eligibility.explain(result)
     rows = [[r["text"], r["value_display"], f"{r['operator'] or ''} {r['limit_display']}".strip(), r["status"]]
             for r in result["results"]]
+    # Under each check's name: the bank policy file (and page) its rule was read from.
+    sources = [policy_source(r.get("citation")) for r in result["results"]]
     ui.say(result["explanation"])
     for m in meters(spec, result["results"]):
         ui.block(m)
     ui.block({"type": "table", "columns": ["Check", "Your value", "Policy limit", "Result"], "rows": rows,
-              "status_column": 3,
+              "row_notes": sources, "status_column": 3,
               "why": ui.why([r["citation"] for r in result["results"]], [r["rule_id"] for r in result["results"]])})
     if not result["can_submit"]:
         details = blocking_details(spec, result, state.collected_details)

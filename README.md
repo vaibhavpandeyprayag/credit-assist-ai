@@ -24,15 +24,13 @@ copy .env.example .env        # then fill in MONGODB_*, OPENAI_*, EMBEDDING_*
 python -m scripts.fetch_face_models   # face match models (about 39 MB) into api/models/face
 ```
 
-### Revert follow-up (Relationship Manager's Action tab)
+### Underwriter decisions
 
-When an underwriter reverts an application, the first opening of its Action tab starts the revert follower agent (`app/agents/revert_follower`). It reads the underwriter's remark with the application and lists what is needed: values, mapped to the application's fields where possible (including rule inputs nothing provided yet, such as `valuer_value_inr` for LTV), and documents. The RM types values or attaches PDFs / images in the chat; code validates each value, and a value read from a document must appear on its page. A value for one of the application's fields is written into the application at once (it is also kept on the revert record), eligibility is re-checked and shown, and when everything is in the RM is asked to resubmit. The same application goes back to awaiting review with a history entry and a record per revert in `reverts` (remark, requests, answers, files, conversation, original values, eligibility when reverted and after). The report (section 8) and the underwriter's analytics chat include every revert.
-
-In the analytics chat, an underwriter can let an Unknown or Refer check pass ("the valuer value is 80 lakh, pass HL-ELG-17", "the photo comparison is fine, allow it"). After they confirm the card, the check passes with an "Allowed by underwriter" marker (who, when, their note), the outcome is summarised again and the history gets an entry. The field value is not written. Allowances are kept in `allowances` and re-applied whenever eligibility is re-checked; a Fail is never overridden.
+The underwriter's Approve, Revert to RM and Reject buttons are interface only for now: they are not connected. The underwriter's Analytics tab and the Relationship Manager's Action tab are empty.
 
 ### Face match (identity document vs PAN card)
 
-When eligibility is checked, the face on the identity document (the OVD, for example Aadhaar) is compared with the face on the PAN card: OpenCV YuNet detects the largest face on each document, SFace embeds it, and the two embeddings are compared by cosine similarity. The similarity (clamped to 0–100%) is reported as the match confidence. There is no pass/fail threshold: the policy's photo match check (`HL-XCK-06`, `PL-XCK-06`) shows the confidence with status Refer, so the underwriter judges it. When a document is missing, has no detectable face, or the models are not downloaded, the check is Unknown with the reason. The result is in the chat's eligibility table, the report (web and PDF, section 6) and the underwriter's analytics context.
+When eligibility is checked, the face on the identity document (the OVD, for example Aadhaar) is compared with the face on the PAN card: OpenCV YuNet detects the largest face on each document, SFace embeds it, and the two embeddings are compared by cosine similarity. The similarity (clamped to 0–100%) is reported as the match confidence. There is no pass/fail threshold: the policy's photo match check (`HL-XCK-06`, `PL-XCK-06`) shows the confidence with status Refer, so the underwriter judges it. When a document is missing, has no detectable face, or the models are not downloaded, the check is Unknown with the reason. The result is in the chat's eligibility table and the report (web and PDF, section 6).
 
 The environment lives in `assist/api/.venv`; run every backend command from `assist/api` with it activated.
 

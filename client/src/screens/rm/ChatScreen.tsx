@@ -6,9 +6,9 @@ import { useAssistant } from "../../hooks/useAssistant";
 // One column for the header, conversation and composer: wide, with comfortable side margins.
 const COLUMN = "mx-auto w-full max-w-[1400px] px-4 sm:px-6 lg:px-10";
 
-/** The assistant chat: policy questions and the application flow. */
-export default function ChatScreen() {
-  const chat = useAssistant();
+/** The assistant chat: policy questions and the application flow. `resume` opens a saved conversation. */
+export default function ChatScreen({ resume }: { resume?: string }) {
+  const chat = useAssistant(resume);
   const scroller = useRef<HTMLDivElement>(null);
   const last = chat.messages[chat.messages.length - 1];
 
@@ -39,7 +39,13 @@ export default function ChatScreen() {
           {chat.messages.map((m, i) => (
             <MessageBubble key={m.id} message={m} active={!chat.busy && i > lastUser} act={chat.act} upload={chat.upload} />
           ))}
-          {chat.busy && !streaming && <TypingIndicator />}
+          {chat.loading && (
+            <p role="status" className="flex items-center gap-2 px-1 text-sm text-charcoal/60">
+              <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              Loading conversation...
+            </p>
+          )}
+          {chat.busy && !chat.loading && !streaming && <TypingIndicator />}
         </div>
       </div>
 

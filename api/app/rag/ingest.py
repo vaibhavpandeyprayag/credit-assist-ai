@@ -1,8 +1,6 @@
 """Ingestion: chunk every PDF in a folder with the existing chunk_pdf, embed, upsert by chunk id.
 
 reindex(): wipe policy_chunks and index everything in POLICY_DIR again (POST /api/corpus/reindex).
-reindex_analysis(): the same for the analysis guides in ANALYSIS_POLICY_DIR, in analysis_policy_chunks
-(POST /api/corpus/analysis/reindex). Both use the same chunker, embeddings and index definitions.
 ingest(), idempotent: unchanged chunks (same id, text and embedding model) are not re-embedded, and chunks
 whose id is no longer produced by the corpus are removed, so the collection always equals POLICY_DIR.
 """
@@ -44,7 +42,7 @@ async def _chunk_all(directory: Path | None) -> tuple[list[Path], list[Chunk]]:
 
 
 async def reindex(directory: Path | None = None, corpus: store.Corpus = store.POLICY) -> dict[str, object]:
-    """Delete every chunk of the corpus and index all PDFs in the folder again (the Re-index buttons).
+    """Delete every chunk of the corpus and index all PDFs in the folder again (the Re-index button).
 
     Chunking and embedding run before anything is deleted, so a failure (for example the embedding
     quota) leaves the existing index unchanged."""
@@ -55,11 +53,6 @@ async def reindex(directory: Path | None = None, corpus: store.Corpus = store.PO
     ingested = await asyncio.to_thread(store.upsert, chunks, vectors, corpus)
     return {"files": [f.name for f in files], "chunks_deleted": deleted, "chunks_ingested": ingested,
             "indexes_created": created, "corpus_hash": await asyncio.to_thread(store.corpus_hash, corpus)}
-
-
-async def reindex_analysis() -> dict[str, object]:
-    """Re-index the underwriter analysis guides (AnalysisPolicyDocs) in their own collection."""
-    return await reindex(settings.analysis_policy_path, store.ANALYSIS)
 
 
 async def ingest(directory: Path | None = None) -> dict[str, object]:

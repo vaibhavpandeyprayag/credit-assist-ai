@@ -1,7 +1,8 @@
 """Staff accounts and sign-in tokens (plain service, not an agent).
 
-Two roles: "rm" (Relationship Manager: chats with applicants and submits applications) and "uw"
-(Underwriter: reviews submitted applications). Passwords are stored as salted PBKDF2-SHA256 hashes.
+Three roles: "rm" (Relationship Manager: chats with applicants and submits applications), "uw"
+(Underwriter: reviews submitted applications) and "admin" (Admin: the observability dashboard).
+Passwords are stored as salted PBKDF2-SHA256 hashes.
 Tokens are HS256 JWTs signed with JWT_SECRET.
 """
 from __future__ import annotations
@@ -20,8 +21,8 @@ from app.db import USERS, collection
 
 log = logging.getLogger(__name__)
 
-Role = Literal["rm", "uw"]
-ROLE_LABEL: dict[str, str] = {"rm": "Relationship Manager", "uw": "Underwriter"}
+Role = Literal["rm", "uw", "admin"]
+ROLE_LABEL: dict[str, str] = {"rm": "Relationship Manager", "uw": "Underwriter", "admin": "Admin"}
 ITERATIONS = 200_000
 ALGORITHM = "HS256"
 ISSUER = "credit-assist-api"
@@ -30,6 +31,7 @@ ISSUER = "credit-assist-api"
 DEMO_USERS = [
     {"username": "rm1", "password": "123", "name": "Aarav Shah", "role": "rm"},
     {"username": "uw1", "password": "123", "name": "Meera Iyer", "role": "uw"},
+    {"username": "admin", "password": "123", "name": "Admin", "role": "admin"},
 ]
 
 _secret = settings.jwt_secret or secrets.token_urlsafe(48)

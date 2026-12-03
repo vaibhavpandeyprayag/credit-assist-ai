@@ -2,22 +2,18 @@ import { useCallback, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { getApplication } from "../api";
 import { useAuth } from "../auth/AuthContext";
-import { ArrowRightIcon, BoltIcon, ChartIcon, ClipboardIcon, ClockIcon } from "../components/icons";
+import { ArrowRightIcon, BoltIcon, ChartIcon, ClipboardIcon } from "../components/icons";
 import { CARD, ErrorNotice, OutcomePill, ReportButton, Skeleton, StatusPill, isDecided, useLoad } from "../components/ui/common";
 import { dateTime, pct } from "../lib/format";
 import Markdown from "../components/chat/Markdown";
 import {
   STATUS_AWAITING,
-  STATUS_REVERTED,
   type ApplicationDecision,
   type ApplicationReport,
   type FaceMatch,
   type FaceMatchSide,
-  type RevertView,
   type StatementView,
 } from "../types";
-import RevertChat from "./rm/RevertChat";
-import AnalyticsChat from "./uw/AnalyticsChat";
 import DecisionControls from "./uw/DecisionControls";
 
 const RULE_TONE: Record<string, string> = {
@@ -29,8 +25,8 @@ const RULE_TONE: Record<string, string> = {
 
 type TabId = "report" | "analytics" | "action";
 type Tab = { id: TabId; label: string; Icon: typeof ClipboardIcon };
-// Underwriter: the report and the analytics chat. Relationship Manager: the application, and the action
-// asked of them (the underwriter's decision and, on a revert, the follow-up chat that resubmits it).
+// Underwriter: the report and the Analytics tab. Relationship Manager: the application and the Action tab.
+// The Analytics and Action tabs are kept with nothing in them for now.
 const TABS: Record<"uw" | "rm", Tab[]> = {
   uw: [
     { id: "report", label: "Application Report", Icon: ClipboardIcon },
@@ -49,7 +45,6 @@ const SECTIONS = [
   { id: "fields", title: "Extracted fields" },
   { id: "transactions", title: "Bank statement transactions" },
   { id: "eligibility", title: "Eligibility" },
-  { id: "reverts", title: "Reverts and responses" },
   { id: "history", title: "Application history" },
 ];
 
@@ -81,9 +76,6 @@ export default function ApplicationReportView() {
 
   const report = load.state === "ready" ? load.data : null;
   const canDecide = user?.role === "uw" && report?.status === STATUS_AWAITING;
-  const forRm = user?.role === "rm";
-  // A dot on the Action tab while the underwriter's decision has not been opened in it.
-  const actionPending = forRm && !!report?.decision && tab !== "action";
 
   const top = (
     <>
@@ -98,7 +90,7 @@ export default function ApplicationReportView() {
         </span>
         {report && <StatusPill status={report.status} />}
       </nav>
-      {canDecide && <DecisionControls number={number} onDecided={reload} />}
+      {canDecide && <DecisionControls />}
       </div>
 
       {tabs.length > 1 && (
@@ -122,12 +114,6 @@ export default function ApplicationReportView() {
             >
               <t.Icon width={17} height={17} />
               {t.label}
-              {t.id === "action" && actionPending && (
-                <>
-                  <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500" />
-                  <span className="sr-only">(underwriter decision)</span>
-                </>
-              )}
               <span aria-hidden className={"absolute inset-x-2 bottom-0 h-0.5 rounded-full " + (on ? "bg-primary" : "bg-transparent")} />
             </button>
           );
@@ -137,28 +123,12 @@ export default function ApplicationReportView() {
     </>
   );
 
-  // Action on a reverted application: the underwriter's remark, then the follow-up chat filling the window.
-  if (tab === "action" && forRm && report?.status === STATUS_REVERTED) {
+  // Analytics (underwriter) and Action (Relationship Manager): the tabs are kept, with nothing in them yet.
+  if (tab === "analytics" || tab === "action") {
     return (
-      <div className="flex h-full flex-col">
-        <div className="mx-auto w-full max-w-6xl space-y-6 px-5 pt-8 sm:px-8 sm:pt-10">{top}</div>
-        <div {...panel} className="mt-4 flex min-h-0 flex-1 flex-col focus:outline-none">
-          {/* The remark scrolls with the conversation instead of staying fixed above it. */}
-          <RevertChat number={number} onResubmitted={reload} intro={report.decision && <DecisionBanner d={report.decision} forRm />} />
-        </div>
-      </div>
-    );
-  }
-
-  // Analytics: the chat fills the rest of the window (header, scrolling conversation, composer at the
-  // bottom), like the assistant chat. The breadcrumb and tabs stay where they are on the report.
-  if (tab === "analytics") {
-    return (
-      <div className="flex h-full flex-col">
-        <div className="mx-auto w-full max-w-6xl space-y-6 px-5 pt-8 sm:px-8 sm:pt-10">{top}</div>
-        <div {...panel} className="mt-4 flex min-h-0 flex-1 flex-col focus:outline-none">
-          <AnalyticsChat number={number} onDecided={reload} />
-        </div>
+      <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8 sm:py-10">
+        {top}
+        <div {...panel} className="focus:outline-none" />
       </div>
     );
   }
@@ -169,16 +139,13 @@ export default function ApplicationReportView() {
       <div {...panel} className="focus:outline-none">
         {load.state === "error" && <ErrorNotice message={load.message} onRetry={reload} />}
         {load.state === "loading" && <LoadingReport />}
-        {load.state === "ready" &&
-          (tab === "action" ? (
-            <ActionPanel r={load.data} />
-          ) : (
-            <div className="space-y-6">
-              {/* The Relationship Manager reads the decision in the Action tab. */}
-              {load.data.decision && !forRm && <DecisionBanner d={load.data.decision} forRm={false} />}
-              <Report r={load.data} />
-            </div>
-          ))}
+        {load.state === "ready" && (
+          <div className="space-y-6">
+            {/* A decision saved on the application (shown to the underwriter and the Relationship Manager). */}
+            {load.data.decision && <DecisionBanner d={load.data.decision} />}
+            <Report r={load.data} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -191,14 +158,12 @@ const DECISION_TONE: Record<string, string> = {
 };
 
 /** The underwriter's decision and reason, shown to the underwriter and to the Relationship Manager. */
-function DecisionBanner({ d, forRm }: { d: ApplicationDecision; forRm: boolean }) {
+function DecisionBanner({ d }: { d: ApplicationDecision }) {
   const heading =
     d.decision === "approve"
       ? "Approved by the underwriter"
       : d.decision === "revert"
-        ? forRm
-          ? "Reverted to you by the underwriter"
-          : "Reverted to the Relationship Manager"
+        ? "Reverted to the Relationship Manager"
         : "Rejected by the underwriter";
   return (
     <section aria-label="Underwriter decision" className={"rounded-2xl border border-l-4 px-5 py-4 " + (DECISION_TONE[d.decision] ?? "border-line bg-white")}>
@@ -215,39 +180,6 @@ function DecisionBanner({ d, forRm }: { d: ApplicationDecision; forRm: boolean }
         </div>
       ) : null}
     </section>
-  );
-}
-
-/** The Relationship Manager's Action tab when the application is not reverted: the underwriter's decision
- *  (or that it awaits review), and the latest revert's follow-up conversation, read-only. A reverted
- *  application shows the follow-up chat instead (see ApplicationReportView). */
-function ActionPanel({ r }: { r: ApplicationReport }) {
-  const d = r.decision;
-  return (
-    <div className="space-y-4">
-      {d ? (
-        <DecisionBanner d={d} forRm />
-      ) : (
-        <section aria-labelledby="action-title" className={CARD + " flex items-start gap-4 px-6 py-6"}>
-          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-deep">
-            <ClockIcon width={20} height={20} />
-          </span>
-          <div>
-            <h2 id="action-title" className="font-semibold text-charcoal">
-              {r.reverts.length ? "Resubmitted: awaiting the underwriter's review" : "Awaiting the underwriter's review"}
-            </h2>
-            <p className="mt-1 text-sm text-charcoal/70">
-              No action is needed from you right now. The underwriter's decision and any request will appear here.
-            </p>
-          </div>
-        </section>
-      )}
-      {r.reverts.length > 0 && (
-        <div className={CARD + " overflow-hidden"}>
-          <RevertChat number={r.number} />
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -355,8 +287,6 @@ function Report({ r }: { r: ApplicationReport }) {
               <span key="v">
                 <b>{f.value}</b>
                 {f.confirmed && <span className="ml-1.5 text-xs text-charcoal/50">(confirmed by applicant)</span>}
-                {f.after_revert && <span className="ml-1.5 text-xs text-charcoal/50">(provided after revert)</span>}
-                {f.verified_by && <span className="ml-1.5 text-xs text-charcoal/50">(verified by underwriter {f.verified_by})</span>}
               </span>,
               <Confidence key="c" value={f.confidence} />,
               <Muted key="d">{f.document}</Muted>,
@@ -401,12 +331,6 @@ function Report({ r }: { r: ApplicationReport }) {
                 <Status status={x.status} />
                 {x.waivable_fail && <Muted>waivable</Muted>}
                 {x.needs?.length > 0 && <span className="text-xs text-charcoal/55">Needs {x.needs.join(", ")}</span>}
-                {x.allowed && (
-                  <span className="text-xs text-amber-800" title={x.allowed.note || undefined}>
-                    Allowed by underwriter{x.allowed.by ? ` (${x.allowed.by})` : ""}
-                    {x.allowed.note && <span className="block text-charcoal/55">{x.allowed.note}</span>}
-                  </span>
-                )}
               </span>,
               x.citation ? (
                 <span key="c" className="block text-xs">
@@ -423,20 +347,7 @@ function Report({ r }: { r: ApplicationReport }) {
           {r.eligibility.face_match && <FaceMatchCard f={r.eligibility.face_match} />}
         </Section>
 
-        {/* The items needing attention are not shown here: the analytics chat lists them ("What needs to be checked?"). */}
         <Section n={7}>
-          {r.reverts.length ? (
-            <div className="space-y-6">
-              {r.reverts.map((x) => (
-                <RevertCard key={x.n} x={x} />
-              ))}
-            </div>
-          ) : (
-            <Muted>None.</Muted>
-          )}
-        </Section>
-
-        <Section n={8}>
           <ol className="relative space-y-4 border-l-2 border-line/70 pl-6">
             {r.history.map((h, i) => (
               <li key={i} className="relative">
@@ -608,66 +519,6 @@ function Confidence({ value }: { value: number | null }) {
       <span className="sr-only">Confidence </span>
       {pct(value)}
     </span>
-  );
-}
-
-/** One revert: the underwriter's remark, what was asked and what the Relationship Manager provided. */
-function RevertCard({ x }: { x: RevertView }) {
-  const who = [x.reverted_by && `by ${x.reverted_by}`, x.reverted_at ? dateTime(x.reverted_at) : null].filter(Boolean).join(" · ");
-  const done = x.resubmitted
-    ? ["Resubmitted", x.resubmitted_by && `by ${x.resubmitted_by}`, x.resubmitted_at ? dateTime(x.resubmitted_at) : null].filter(Boolean).join(" · ")
-    : x.status;
-  return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="text-sm font-semibold text-charcoal">Revert {x.n}</h3>
-        <span className="text-xs text-charcoal/55">{who}</span>
-        <span
-          className={
-            "rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 " +
-            (x.resubmitted ? "bg-primary/10 text-deep ring-primary/25" : "bg-amber-50 text-amber-800 ring-amber-200")
-          }
-        >
-          {done}
-        </span>
-      </div>
-      <p className="mb-3 rounded-xl border border-l-4 border-amber-200 border-l-amber-500 bg-amber-50/50 px-4 py-2.5 text-sm text-charcoal">
-        <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-amber-900/70">Underwriter's remark</span>
-        {x.reason || "-"}
-      </p>
-      <Grid
-        head={["Requested", "Provided", "Source"]}
-        rows={x.items.map((i) => [
-          <span key="l">
-            {i.label}
-            {i.kind === "document" && <span className="ml-1.5 text-xs text-charcoal/50">(document)</span>}
-          </span>,
-          i.value ? <b key="v">{i.value}</b> : <Muted key="v">Not yet provided</Muted>,
-          <Muted key="s">{i.source || "-"}</Muted>,
-        ])}
-      />
-      {(x.outcome_before || x.outcome_after) && (
-        <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-charcoal/75">
-          Eligibility <OutcomePill outcome={x.outcome_before} /> before
-          <ArrowRightIcon width={14} height={14} className="text-charcoal/40" aria-hidden />
-          <OutcomePill outcome={x.outcome_after} /> after resubmission
-        </p>
-      )}
-      {x.rule_changes.length > 0 && (
-        <div className="mt-3">
-          <Grid
-            head={["Check", "Before", "After"]}
-            rows={x.rule_changes.map((c) => [
-              <span key="r">
-                <b className="font-mono text-xs">{c.rule_id}</b> {c.text}
-              </span>,
-              <Status key="b" status={c.before} />,
-              <Status key="a" status={c.after} />,
-            ])}
-          />
-        </div>
-      )}
-    </div>
   );
 }
 

@@ -29,14 +29,6 @@ def evaluate(spec: ProductSpec, details: dict[str, Any], facts: dict[str, dict[s
     return {**summary, "results": results, "metrics": figures, "face_match": face}
 
 
-def allow(result: dict[str, Any], allowances: list[dict[str, Any]]) -> dict[str, Any]:
-    """The result with the underwriter's allowances applied (allowed checks pass, marked) and the outcome
-    summarised again. The explanation is kept; regenerate it with explain() when the outcome changed."""
-    results = [dict(r) for r in result.get("results", [])]
-    tools.apply_allowances(results, allowances)
-    return {**result, **tools.outcome(results), "results": results}
-
-
 async def explain(result: dict[str, Any]) -> str:
     data = tools.results_json(result, result["results"], {k: v for k, v in result["metrics"].items() if v is not None})
     for _ in range(2):

@@ -57,4 +57,5 @@ export function useAuth(): AuthValue {
   return ctx;
 }
 
-export const homeFor = (role: Role) => (role === "rm" ? "/rm" : "/uw");
+const HOME: Record<Role, string> = { rm: "/rm", uw: "/uw", admin: "/admin" };
+export const homeFor = (role: Role) => HOME[role];

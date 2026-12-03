@@ -1,26 +1,33 @@
 import type { ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { homeFor, useAuth } from "./auth/AuthContext";
 import { startNewChat } from "./hooks/useAssistant";
-import { reindexAnalysisPolicy, reindexCorpus } from "./api";
-import { ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon } from "./components/icons";
+import { reindexCorpus } from "./api";
+import { ChartIcon, ChatIcon, ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon } from "./components/icons";
 import AppShell, { type AccountAction, type NavItem } from "./components/layout/AppShell";
+import AgentCallsView from "./observability/AgentCallsView";
+import CallDetailView from "./observability/CallDetailView";
+import ObservabilityDashboard from "./observability/ObservabilityDashboard";
 import ApplicationReportView from "./screens/ApplicationReportView";
 import LoginScreen from "./screens/LoginScreen";
+import ChatHistory from "./screens/rm/ChatHistory";
 import ChatScreen from "./screens/rm/ChatScreen";
 import MyApplications from "./screens/rm/MyApplications";
 import RmDashboard from "./screens/rm/RmDashboard";
-import { CHAT_PATH } from "./screens/rm/useNewChat";
+import { CHAT_PATH, CHATS_PATH } from "./screens/rm/useNewChat";
 import UnderwriterQueue from "./screens/uw/UnderwriterQueue";
 import type { Role } from "./types";
 
 const RM_NAV: NavItem[] = [
   { to: "/rm", label: "Dashboard", Icon: GridIcon, end: true },
   { to: CHAT_PATH, label: "New chat", Icon: ChatPlusIcon, onClick: startNewChat },
+  { to: CHATS_PATH, label: "Chat history", Icon: ChatIcon },
   { to: "/rm/applications", label: "My applications", Icon: ClipboardIcon },
 ];
 
 const UW_NAV: NavItem[] = [{ to: "/uw", label: "Application queue", Icon: InboxIcon }];
+
+const ADMIN_NAV: NavItem[] = [{ to: "/admin", label: "Observability", Icon: ChartIcon }];
 
 // In the menu that opens from the Relationship Manager's name.
 const RM_ACCOUNT_ACTIONS: AccountAction[] = [
@@ -37,26 +44,11 @@ const RM_ACCOUNT_ACTIONS: AccountAction[] = [
   },
 ];
 
-// In the menu that opens from the Underwriter's name.
-const UW_ACCOUNT_ACTIONS: AccountAction[] = [
-  {
-    label: "Re-index analysis policy",
-    busyLabel: "Re-indexing...",
-    Icon: RefreshIcon,
-    confirm:
-      "Re-index the analysis policy?\n\nThis deletes ALL indexed analysis-policy chunks, then reads and indexes every PDF in the analysis policy folder again. The bank policy index is not touched. It takes a minute.",
-    run: async () => {
-      const r = await reindexAnalysisPolicy();
-      return `${r.files.length} PDFs, ${r.chunks_ingested} chunks indexed.`;
-    },
-  },
-];
-
 /** Only a signed-in user with this role; anyone else goes to sign-in (or their own home). */
 function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
   const { user } = useAuth();
   const location = useLocation();
-  if (!user) return <Navigate to={role === "uw" ? "/login?as=uw" : "/login"} replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to={role === "rm" ? "/login" : `/login?as=${role}`} replace state={{ from: location.pathname }} />;
   if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
   return <>{children}</>;
 }
@@ -66,6 +58,12 @@ function ChatRoute() {
   const location = useLocation();
   const fresh = (location.state as { fresh?: number } | null)?.fresh;
   return <ChatScreen key={fresh ?? "chat"} />;
+}
+
+/** A saved conversation, opened from the chat history to continue it. */
+function ResumeChatRoute() {
+  const { sessionId = "" } = useParams();
+  return <ChatScreen key={sessionId} resume={sessionId} />;
 }
 
 function Home() {
@@ -87,6 +85,8 @@ export default function App() {
       >
         <Route index element={<RmDashboard />} />
         <Route path="chat" element={<ChatRoute />} />
+        <Route path="chats" element={<ChatHistory />} />
+        <Route path="chats/:sessionId" element={<ResumeChatRoute />} />
         <Route path="applications" element={<MyApplications />} />
         <Route path="applications/:number" element={<ApplicationReportView />} />
       </Route>
@@ -94,12 +94,24 @@ export default function App() {
         path="/uw"
         element={
           <RequireRole role="uw">
-            <AppShell nav={UW_NAV} accountActions={UW_ACCOUNT_ACTIONS} />
+            <AppShell nav={UW_NAV} />
           </RequireRole>
         }
       >
         <Route index element={<UnderwriterQueue />} />
         <Route path="applications/:number" element={<ApplicationReportView />} />
+      </Route>
+      <Route
+        path="/admin"
+        element={
+          <RequireRole role="admin">
+            <AppShell nav={ADMIN_NAV} />
+          </RequireRole>
+        }
+      >
+        <Route index element={<ObservabilityDashboard />} />
+        <Route path="agents/:agent" element={<AgentCallsView />} />
+        <Route path="calls/:id" element={<CallDetailView />} />
       </Route>
       <Route path="*" element={<Home />} />
     </Routes>

@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # --- OpenAI (chat) and embeddings (any OpenAI-compatible endpoint) ---
     openai_api_key: str
     openai_model: str
+    # --- Groq (chat, OpenAI-compatible): the chat provider in use, see CHAT_* in app/llm.py ---
+    groq_api_key: str | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str | None = None
     embedding_api_key: str | None = None  # falls back to OPENAI_API_KEY
     embedding_base_url: str | None = None  # falls back to OpenAI
     embedding_model: str = "text-embedding-3-small"
@@ -31,17 +35,6 @@ class Settings(BaseSettings):
     search_index: str = "policy_chunks_search"
     retrieval_top_k: int = 8
     retrieval_min_score: float = 0.76
-
-    # --- analysis policy corpus (underwriter analytics); indexed like the bank policy, in its own collection ---
-    analysis_policy_dir: str = "/api/corpus/AnalysisPolicyDocs/"
-    analysis_vector_index: str = "analysis_chunks_vector"
-    # Empty: vector search only. Atlas free tier (M0) allows 3 search indexes per cluster and the bank policy
-    # uses 2; on a larger tier set e.g. "analysis_chunks_search" for hybrid search like the bank policy.
-    analysis_search_index: str = ""
-    analysis_top_k: int = 10
-    # Bank-policy chunks the analytics chat retrieves per search (one for the question, one for the
-    # rule and clause IDs the retrieved guide passages cite).
-    analytics_bank_policy_top_k: int = 8
 
     # --- sign-in (signed bearer tokens) ---
     jwt_secret: str | None = None  # unset: a random secret per process, so sign-ins end on restart
@@ -69,11 +62,6 @@ class Settings(BaseSettings):
         """POLICY_DIR as given; a path like /api/corpus/... that does not exist on this machine is read
         relative to the project root (assist/), i.e. assist/api/corpus/IndexedPolicyDocs."""
         return _resolve(self.policy_dir)
-
-    @property
-    def analysis_policy_path(self) -> Path:
-        """ANALYSIS_POLICY_DIR, resolved the same way as POLICY_DIR."""
-        return _resolve(self.analysis_policy_dir)
 
 
 def _resolve(directory: str) -> Path:

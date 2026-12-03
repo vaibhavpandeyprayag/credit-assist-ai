@@ -34,6 +34,26 @@ export interface ChatMessage {
   error?: boolean;
 }
 
+/** A message as saved on the server (GET /api/chat/sessions/{id}). */
+export interface SavedMessage {
+  role: "user" | "assistant";
+  text: string;
+  blocks?: Block[];
+  why?: Why | null;
+}
+
+/** A saved conversation in the chat history list. */
+export interface ChatSessionRow {
+  session_id: string;
+  title: string; // the first thing the user said
+  created_at: string | null;
+  updated_at: string | null;
+  message_count: number;
+  product: string | null;
+  application_number: string | null;
+  pending_step: string | null;
+}
+
 export interface UploadedFile {
   file_id: string;
   name: string;
@@ -47,7 +67,7 @@ export interface UploadResult {
 }
 
 // ---------- sign-in ----------
-export type Role = "rm" | "uw";
+export type Role = "rm" | "uw" | "admin";
 
 export interface User {
   username: string;
@@ -94,37 +114,6 @@ export const STATUS_AWAITING = "Submitted to underwriter";
 /** Status of an application the underwriter sent back to the Relationship Manager. */
 export const STATUS_REVERTED = "Reverted to Relationship Manager";
 
-/** GET /api/applications/{number}/revert: the Relationship Manager's follow-up on a revert. */
-export interface RevertFollowUp {
-  status: string;
-  /** The application is reverted: the follow-up chat accepts input. */
-  can_follow_up: boolean;
-  /** The follow-up for the current revert has started. */
-  open: boolean;
-  n: number | null;
-  /** Upload session for files sent in this follow-up. */
-  session_id: string | null;
-  messages: { role: "user" | "assistant"; text: string; blocks: Block[] }[];
-}
-
-/** One revert in the report: the remark, what was asked and what the Relationship Manager provided. */
-export interface RevertView {
-  n: number;
-  resubmitted: boolean;
-  status: string;
-  reason: string;
-  reverted_by: string;
-  reverted_at: string | null;
-  resubmitted_at: string | null;
-  resubmitted_by: string;
-  items: { label: string; kind: "value" | "document"; value: string; source: string; asked_because: string }[];
-  files: string[];
-  outcome_before: string | null;
-  outcome_after: string | null;
-  value_changes: { label: string; before: string; after: string }[];
-  rule_changes: { rule_id: string; text: string; before: string; after: string }[];
-}
-
 export interface RmDashboard {
   counts: {
     submitted: number; // awaiting the underwriter's review (eligible + referred)
@@ -158,10 +147,6 @@ export interface ApplicationReport {
     confidence: number | null;
     document: string;
     page: number | null;
-    /** Provided by the Relationship Manager in a revert follow-up. */
-    after_revert: boolean;
-    /** The underwriter who verified this value on their authority when approving (null if nobody did). */
-    verified_by: string | null;
   }[];
   external: { field: string; value: string; source: string }[];
   /** Bank statement transactions; null when the application was submitted before they were saved. */
@@ -179,16 +164,11 @@ export interface ApplicationReport {
       waivable_fail: boolean;
       /** For an Unknown check: the inputs it could not run without. */
       needs: string[];
-      /** Passed because the underwriter allowed it; the value it lacked was not filled in. */
-      allowed: { by: string; at: string | null; note: string; status_engine: string | null } | null;
       citation: { source: string; section: string; page: number | null } | null;
     }[];
     /** Identity document vs PAN card face comparison; null when the policy has no photo check. */
     face_match: FaceMatch | null;
   };
-  attention: { item: string; status: string; why: string }[];
-  /** Each revert, oldest first, with the Relationship Manager's responses. */
-  reverts: RevertView[];
   decision: ApplicationDecision | null;
   note: [string, string];
 }

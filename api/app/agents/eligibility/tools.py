@@ -76,9 +76,7 @@ def evaluate_item(item_id: str, kind: str, text: str, condition: str, outcome: s
     missing = sorted(k for k in expr.names(condition) if values.get(k) in (None, ""))
     return {"rule_id": item_id, "kind": kind, "text": text, "value": _plain(value), "limit": _plain(limit),
             "operator": op, "value_display": _show(key, value), "limit_display": _show(limit_key, limit),
-            # outcome: what the policy says when the rule is not met (Fail or Refer); with `waivable` it decides
-            # whether an underwriter may pass an Unknown check on their own authority (services/review.py).
-            "status": status, "outcome": outcome, "waivable": waivable, "inputs_missing": missing,
+            "status": status, "waivable": waivable, "inputs_missing": missing,
             "inputs_needed": root_inputs(missing, spec, values), "citation": citation}
 
 
@@ -145,21 +143,6 @@ def apply_face_match(results: list[dict[str, Any]], spec: ProductSpec, face: dic
         })
 
 
-ALLOWABLE = ("Unknown", "Refer")  # an underwriter may let these pass; a Fail stays a Fail
-
-
-def apply_allowances(results: list[dict[str, Any]], allowances: list[dict[str, Any]]) -> None:
-    """Checks the underwriter allowed (from the analytics chat) pass with a marker; the field values they
-    lack stay as they are. A check that now passes on its own needs no marker; a Fail is never overridden."""
-    by_rule = {a["rule_id"]: a for a in allowances or []}
-    for r in results:
-        a = by_rule.get(r["rule_id"])
-        if a and r["status"] in ALLOWABLE:
-            r["status_engine"] = r["status"]
-            r["status"] = "Pass"
-            r["allowed_by"] = {"by": a.get("by"), "at": a.get("at"), "note": a.get("note") or ""}
-
-
 def outcome(results: list[dict[str, Any]]) -> dict[str, Any]:
     blocking = [r for r in results if r["status"] == "Fail" and not r["waivable"]]
     attention = [r for r in results if r["status"] in ("Refer", "Unknown") or (r["status"] == "Fail" and r["waivable"])]
@@ -200,7 +183,6 @@ def template(summary: dict[str, Any], results: list[dict[str, Any]]) -> str:
 def results_json(summary: dict[str, Any], results: list[dict[str, Any]], metrics: dict[str, Any]) -> str:
     shown = {k: display(k, round(v, 2) if isinstance(v, float) else v) for k, v in metrics.items()
              if v is not UNKNOWN and v is not None}
-    items = [{**{k: r[k] for k in ("text", "status", "waivable", "value_display", "limit_display", "operator")},
-              **({"allowed_by_underwriter": True} if r.get("allowed_by") else {})}
+    items = [{k: r[k] for k in ("text", "status", "waivable", "value_display", "limit_display", "operator")}
              for r in results]
     return json.dumps({"overall": summary["outcome"], "items": items, "figures_display": shown}, ensure_ascii=False)

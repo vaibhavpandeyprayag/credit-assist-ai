@@ -2,7 +2,8 @@
 
 Allowed: numbers, strings, field and metric keys, + - * / ( ), comparisons, and, or, not, in,
 if(cond, a, b), min, max, abs, round, emi(principal, annual_rate_percent, months),
-pv(emi, annual_rate_percent, months), years_between(date1, date2), today(), slab(table_key, value).
+pv(emi, annual_rate_percent, months), years_between(date1, date2), months_between(date1, date2), today(),
+slab(table_key, value).
 
 Parsed with Python's `ast` against a strict whitelist and evaluated by walking the tree; nothing is
 ever passed to eval(). A missing input yields UNKNOWN, and UNKNOWN propagates: any arithmetic,
@@ -40,7 +41,7 @@ class _Unknown:
 UNKNOWN = _Unknown()
 
 FUNCTIONS = {"if": 3, "min": None, "max": None, "abs": 1, "round": (1, 2), "emi": 3, "pv": 3,
-             "years_between": 2, "today": 0, "slab": 2}
+             "years_between": 2, "months_between": 2, "today": 0, "slab": 2}
 KEY = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
@@ -179,6 +180,13 @@ def years_between(d1: Any, d2: Any) -> float:
     return sign * (whole + (b - last).days / ((nxt - last).days or 365))
 
 
+def months_between(d1: Any, d2: Any) -> int:
+    """Whole calendar months from d1's month to d2's month; the day is ignored.
+    2026-09 -> 2026-12-03 is 3, so a September salary slip is within 3 months all through December."""
+    a, b = to_date(d1), to_date(d2)
+    return (b.year - a.year) * 12 + (b.month - a.month)
+
+
 # ---------- slab tables ----------
 class SlabLookup:
     """slab(table_key, value) over rows {lower, upper, lower_inclusive, upper_inclusive, match, value}."""
@@ -275,10 +283,18 @@ class Evaluator:
                 return a * b
             return a / b
         if isinstance(n, ast.BoolOp):
+            # Three-valued logic: a known part that decides the result wins over a missing one
+            # (False and Unknown -> False; True or Unknown -> True). Otherwise a missing part is Unknown.
             vals = [self._ev(v) for v in n.values]
-            if any(v is UNKNOWN for v in vals):
+            known = [bool(v) for v in vals if v is not UNKNOWN]
+            if isinstance(n.op, ast.And):
+                if not all(known):
+                    return False
+            elif any(known):
+                return True
+            if len(known) < len(vals):
                 return UNKNOWN
-            return all(vals) if isinstance(n.op, ast.And) else any(vals)
+            return isinstance(n.op, ast.And)
         if isinstance(n, ast.Compare):
             left = self._ev(n.left)
             result = True
@@ -311,6 +327,8 @@ class Evaluator:
             return UNKNOWN
         if name == "years_between":
             return years_between(*vals)
+        if name == "months_between":
+            return months_between(*vals)
         if any(isinstance(v, str) for v in vals):
             raise TypeError(f"{name}() needs numbers")
         if name == "min":

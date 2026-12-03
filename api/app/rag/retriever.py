@@ -35,7 +35,7 @@ async def _vector(query: str) -> list[float]:
 
 async def retrieve(query: str, filters: Filters = None, top_k: int | None = None,
                    expand_parts: bool = False, corpus: store.Corpus = store.POLICY) -> list[RetrievedChunk]:
-    """Hybrid search in one corpus: the bank policy (default) or the analysis guides (store.ANALYSIS)."""
+    """Hybrid search in the bank policy corpus."""
     vector = await _vector(query)
     vec, lex = await asyncio.gather(asyncio.to_thread(store.vector_search, vector, filters, corpus),
                                     asyncio.to_thread(store.text_search, query, filters, corpus))

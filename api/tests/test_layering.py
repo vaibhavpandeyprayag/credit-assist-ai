@@ -4,15 +4,14 @@
 - no agent imports another agent;
 - only the orchestrator imports agents;
 - app/llm.py is the only module that creates an OpenAI client;
-- the agents are exactly Orchestrator, QnA, Intake, Classification, Extraction, Eligibility and Revert
-  follower (the Relationship Manager's follow-up on a reverted application).
+- the agents are exactly Orchestrator, QnA, Intake, Classification, Extraction and Eligibility.
 """
 import ast
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
 AGENTS = APP / "agents"
-AGENT_NAMES = {"orchestrator", "qna", "intake", "classification", "extraction", "eligibility", "revert_follower"}
+AGENT_NAMES = {"orchestrator", "qna", "intake", "classification", "extraction", "eligibility"}
 ALLOWED_FOR_AGENTS = ("app.rag", "app.specs", "app.services", "app.llm", "app.config")
 
 

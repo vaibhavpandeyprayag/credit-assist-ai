@@ -28,6 +28,18 @@ def parse_number(raw: Any) -> float | None:
     return value
 
 
+DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mos?|m)\b")
+
+
+def parse_duration(raw: Any, unit: str) -> float | None:
+    """'2 years 3 months' -> 2.25 (unit 'years') or 27 (unit 'months'); None when no years/months are written."""
+    parts = DURATION.findall(str(raw).lower())
+    if not parts:
+        return None
+    months = sum(float(n) * (12 if u.startswith("y") else 1) for n, u in parts)
+    return months / 12 if unit == "years" else months
+
+
 def parse_date(raw: Any) -> str | None:
     text = re.sub(r"\s+", " ", str(raw).strip().replace(",", ""))
     for fmt in DATE_FORMATS:

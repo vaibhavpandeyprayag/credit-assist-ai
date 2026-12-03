@@ -42,13 +42,19 @@ EXPRESSIONS = """Expressions (conditions, formulas, asked_when) use ONLY this la
 - + - * / and parentheses; == != < <= > >=; and, or, not; key in ['A', 'B'] and key not in ['A', 'B'];
 - functions: if(cond, a, b), min(a, b, ...), max(a, b, ...), abs(x), round(x, digits),
   emi(principal, annual_rate_percent, months), pv(emi, annual_rate_percent, months),
-  years_between(date1, date2), today(), slab('table_key', value).
+  years_between(date1, date2), months_between(date1, date2) (whole calendar months), today(),
+  slab('table_key', value).
 No other functions or operators. Write the EMI formula P*r*(1+r)^n/((1+r)^n-1) as emi(...) and the
 reverse (present value) formula as pv(...), with the annual rate in percent and the tenure in months.
 The average of a single value is the value itself. Use true for an unconditional item."""
 
 CITE = ("For every item set source_chunk_id to the id of the passage it was read from, exactly as written "
         "after 'id='. Use only the passages above; leave out anything they do not state.")
+
+# The passages are text extracted from PDFs, so a line wrap can split a word ("non- professional").
+PDF_TEXT = ("The passages are text extracted from PDFs: a word split by a line wrap (for example 'non- professional' "
+            "or 'Self- employed') is one word; copy names, keys and allowed values without the break "
+            "('non-professional', 'Self-employed').")
 
 
 # ---------- LLM output shapes ----------
@@ -364,11 +370,15 @@ async def _compile(product: Product, category: Category, all_categories: list[st
         "('you'), keeping its meaning.\n"
         "- type: integer, number, amount (rupees), date, text, or enum (a fixed list of answers: put them in "
         "allowed_values exactly as written). min_value / max_value: only a range the policy states.\n"
-        "- asked_when: an expression over keys collected earlier; 'true' when the policy only names a stage "
-        "(such as 'At login'). Use 'false' when the passages use the detail only for the other categories "
-        f"(for example a rule whose condition restricts it to a category other than '{cat}').\n"
+        "- asked_when: an expression over keys collected earlier; 'true' when the policy only names an "
+        "application stage at which the applicant answers (such as 'At login', 'At loan detail capture', 'At "
+        "income detail capture'). Use 'false' when the passages use the detail only for the other categories "
+        f"(for example a rule whose condition restricts it to a category other than '{cat}'), and 'false' when "
+        "the bank works the value out itself at a later stage rather than asking the applicant (its asked-when is "
+        "a bank step such as 'At financial analysis' or 'After bureau score is available').\n"
         "- implied_value: when the answer is fixed by the applicant category (for example the detail's allowed "
-        "values are the category names), that value; otherwise null.\n" + EXPRESSIONS + "\n" + CITE))
+        "values are the category names), that value; otherwise null.\n" + PDF_TEXT + "\n" + EXPRESSIONS + "\n"
+        + CITE))
     docs_t = call(DocumentList, [f"required documents for {p}: document ID, document, required for category, "
                                  "recency or validity, condition", f"{p} document checklist {cat}"], (
         f"TASK: list the documents the passages require for the {p} product at application, in the order "
@@ -380,11 +390,33 @@ async def _compile(product: Product, category: Category, all_categories: list[st
     rules_t = call(RulesAndSlabs, [f"{p} eligibility rules: rule ID, rule, input field keys, condition, if not "
                                    "met, waivable", f"{p} slab table supplies key maximum",
                                    f"{p} slab table assigns grade from score band", f"{p} eligibility "
-                                   f"conditions for {cat} applicants", f"{p} threshold table supplied key"], (
+                                   f"conditions for {cat} applicants", f"{p} threshold table supplied key",
+                                   # Rules stated as numbered clauses outside the eligibility table.
+                                   "document validity rules: accept OVD valid on verification date, salary slips "
+                                   "within 3 months, bank statement covers months",
+                                   f"{p} {cat} refer for clarification where variance percent exceeds; flag a "
+                                   "credit spike or round-trip pair"], (
         f"TASK: compile the {p} eligibility rules and slab tables that apply to this applicant. {category_note}\n"
         "Rules:\n"
-        "- One rule per rule ID. text: the rule's name. condition: the expression that is true when the rule "
-        "is met. outcome: the 'if not met' value (Fail or Refer). waivable: true when the policy says Yes.\n"
+        f"- Go through the {p} eligibility rules table row by row, in order, and give one rule for every rule ID "
+        "in it, except those left out below. One rule per rule ID. text: the rule's name. condition: the "
+        "expression that is true when the rule is met. outcome: the 'if not met' value (Fail or Refer). "
+        "waivable: true when the policy says Yes.\n"
+        "- Also give a rule for each numbered clause (bold ID such as P09-7.1 or P04a-3.4.2) that accepts a "
+        f"document or refers or flags a case by comparing a key with a fixed limit, for the {p} product and this "
+        "applicant: document validity (an OVD valid on the verification date, salary slips within a stated "
+        "number of months, a statement covering the stated period) and analysis thresholds (a variance or "
+        "multiple that sends the case for clarification or review). rule_id: the clause ID exactly as written. "
+        "text: a short name. condition: true when the case is in order (the rule passes), so it is the opposite "
+        "of what the clause refers or flags: 'refer where x > 10' -> x <= 10; 'flag where a <= 2 and b <= 3' -> "
+        "not (a <= 2 and b <= 3); 'flag where m > 2' -> m <= 2. A date on or after today -> "
+        "years_between(today(), date_key) >= 0; a month key (a month and year, such as a salary slip month) "
+        "within N months -> months_between(month_key, today()) <= N; any other date within N months -> "
+        "years_between(date_key, today()) * 12 <= N. outcome: Fail for a document the clause does not accept (an expired or out-of-date document "
+        "fails), Refer for a clause that refers, flags or asks for clarification. waivable: false unless the "
+        "clause says it may be waived. Use only keys the passages define (for this product's documents, not "
+        "another product's); leave out a clause that needs a key or a value the passages do not give, and a "
+        "clause that only defines a computation without a limit.\n"
         "- Leave out rules that apply only to the other categories (their condition restricts them to another "
         f"category). When a condition contains a clause that only restates the category '{cat}', drop that "
         "clause and keep the rest. List in other_category_keys the keys that only those left-out rules read.\n"
@@ -400,7 +432,7 @@ async def _compile(product: Product, category: Category, all_categories: list[st
         "- A table that assigns a grade from a score band (for example '650-699' -> 'CR4') is a slab too: "
         "rows with numeric lower/upper (inclusive) and the grade as value.\n"
         "- A threshold table that supplies one fixed value per key is not a slab: leave it out here.\n"
-        + EXPRESSIONS + "\n" + CITE))
+        + PDF_TEXT + "\n" + EXPRESSIONS + "\n" + CITE))
     ext_t = external_fields()
     (details_r, details_ids), (docs_r, docs_ids), (rules_r, rules_ids), externals = await asyncio.gather(
         details_t, docs_t, rules_t, ext_t)
@@ -431,8 +463,12 @@ async def _compile(product: Product, category: Category, all_categories: list[st
             "daily_balance_average, recurring_debit (a debit amount repeated in at least two months). column: "
             "credit, debit, balance or none. label: a narration label such as salary, emi or cheque_return "
             "(null for all rows). window_days: only the last N days (null for the whole statement).\n"
+            "- A number of transactions of one kind in the statement (for example returned cheques, ECS or NACH "
+            "returns, 'return instances' or bounces) is an aggregate too: op count, column none, with the label "
+            "of that kind (for example cheque_return).\n"
             "- narration_labels: for a bank statement, define each label used by an aggregate, with lowercase "
-            "keywords that identify it in a transaction narration. Empty for other documents.\n" + CITE))
+            "keywords that identify it in a transaction narration. Empty for other documents.\n" + PDF_TEXT + "\n"
+            + CITE))
         by_doc = {d.doc_id: d for d in fields_r.documents}
         for d in drafts:
             got = by_doc.get(d.doc_id)
@@ -452,13 +488,17 @@ async def _compile(product: Product, category: Category, all_categories: list[st
                                                   "tolerance, if mismatch"], (
         f"TASK: list the {p} cross-verification checks. {category_note} Available keys for this applicant "
         f"(allowed text values in brackets): {'; '.join(available)}.\n"
+        f"- Go through the {p} checks table row by row, in order, and give one entry for every check ID in it "
+        "that can be compared (see below); do not skip any such check.\n"
         "- Text values in a condition must be one of the key's allowed values.\n"
         "- condition: an expression that is true when the check passes. Exact match -> a == b; a tolerance in "
         "percent -> abs(a - b) / b * 100 <= tolerance; a range of times -> a / b >= low and a / b <= high. "
         "Name or address matches with minor differences -> a == b (a mismatch goes to review).\n"
-        "- Compare only keys from the available list (drop the others from the comparison); leave out a check "
-        "when none of its keys is available.\n"
-        "- outcome: the 'if mismatch' value (Fail or Refer).\n" + EXPRESSIONS + "\n" + CITE))
+        "- Compare only keys from the available list (drop the others from the comparison). A check needs at "
+        "least two available keys to compare, or one available key and the fixed value its tolerance names (for "
+        "example a key that must be 'Pass'). Leave out a check that cannot be compared this way: never write a "
+        "condition that is always true (such as 'true').\n"
+        "- outcome: the 'if mismatch' value (Fail or Refer).\n" + PDF_TEXT + "\n" + EXPRESSIONS + "\n" + CITE))
     checks = keep_cited(checks_r.checks, checks_ids, "check", dropped)
 
     # ---- stage C: resolve every key the rules, checks and conditions need ----
@@ -500,6 +540,8 @@ async def _compile(product: Product, category: Category, all_categories: list[st
             "the metrics their formulas need when the passages define them. A value the passages fix in a "
             "clause or a threshold table (a rate, a percentage, a minimum) -> a metric whose formula is that "
             "number. When a formula needs the annual interest rate, use the key the passages define for it.\n"
+            "- Dates cannot be subtracted: a number of days between two dates (for example 'date2 - date1') -> "
+            "years_between(date1, date2) * 365.\n"
             "- r and n in policy formulas are the monthly rate and the number of months: never use them as "
             "keys. Write the formula with emi() or pv(), the annual rate key in percent and the key the policy "
             "defines for the requested tenure in months.\n"

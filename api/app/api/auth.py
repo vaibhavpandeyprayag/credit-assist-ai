@@ -1,6 +1,6 @@
 """Sign-in and access control.
 
-    POST /api/auth/login   {username, password, role: "rm" | "uw"} -> {access_token, expires_at, user}
+    POST /api/auth/login   {username, password, role: "rm" | "uw" | "admin"} -> {access_token, expires_at, user}
     GET  /api/auth/me      the signed-in user
 
 Every other endpoint takes `Authorization: Bearer <token>` through the dependencies below.

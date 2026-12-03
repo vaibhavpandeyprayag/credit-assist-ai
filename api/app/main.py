@@ -10,8 +10,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import analytics, applications, auth, chat, corpus, decision, report, revert, upload
+from app.api import applications, auth, chat, corpus, report, upload
 from app.config import settings
+from app.observability import api as observability_api
 from app.services import users
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -32,7 +33,7 @@ app = FastAPI(title="Credit Assist API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST"],
                    allow_headers=["*"])
 for r in (auth.router, chat.router, upload.router, applications.router, report.router, corpus.router,
-          analytics.router, decision.router, revert.router):
+          observability_api.router):
     app.include_router(r)
 
 

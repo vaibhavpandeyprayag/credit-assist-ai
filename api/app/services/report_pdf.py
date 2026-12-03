@@ -2,9 +2,8 @@
 
 Contents: application number and date; product and category; applicant details; collected details;
 documents with assigned files; extracted fields (value, confidence, document, page); bank statement
-transactions; eligibility table with citations; each revert with what
-was asked and provided; the application's history (submission and status changes); a line that the result
-is preliminary. Every value is HTML-escaped (extracted text is untrusted) and PAN / account numbers are masked.
+transactions; eligibility table with citations; the application's history (submission and status changes);
+a line that the result is preliminary. Every value is HTML-escaped (extracted text is untrusted) and PAN / account numbers are masked.
 """
 from __future__ import annotations
 
@@ -170,27 +169,7 @@ def view(app: dict[str, Any]) -> dict[str, Any]:
             if c else None
 
     results = e.get("results", [])
-    by_id = {r["rule_id"]: r for r in results}
     face = _face(e)
-
-    def why(r: dict[str, Any]) -> str:
-        if r.get("face_match") is not None and face:
-            return (f"Face match confidence {face['confidence_display']}: no automatic threshold, compare the photos"
-                    if face["compared"] else face["note"] or "The photos could not be compared")
-        if r.get("inputs_needed") or r.get("inputs_missing"):
-            return "Missing: " + ", ".join(r.get("inputs_needed") or r["inputs_missing"])
-        return "Waivable failure" if r["status"] == "Fail" else "Referred by policy"
-
-    attention = [{"item": f"{r['rule_id']} {_m(r['text'])}", "status": r["status"], "why": why(r)}
-                 for r in (by_id[i] for i in e.get("attention", []) if i in by_id)]
-    # Values the underwriter verified on their authority (when approving) no longer need attention.
-    verified = {x["key"]: x for x in app.get("verifications") or []}
-    attention += [{"item": _m(f["description"]), "status": "Refer", "why": "Value confirmed or corrected by the applicant"}
-                  for f in app.get("extracted_facts", []) if f.get("confirmed") and f["key"] not in verified]
-    # The analysis guide's findings (its own steps, e.g. bank statement conduct), unless the underwriter waived them.
-    waived = {w["step_id"] for w in app.get("guide_waivers") or []}
-    attention += [{"item": f"{s['step_id']} {_m(s['title'])}", "status": s["status"], "why": _m(s["reason"])}
-                  for s in guide_steps(app) if s["step_id"] not in waived]
     submitted = app.get("submitted_at")
     if isinstance(submitted, datetime) and submitted.tzinfo is None:
         submitted = submitted.replace(tzinfo=timezone.utc)
@@ -212,10 +191,7 @@ def view(app: dict[str, Any]) -> dict[str, Any]:
         "documents": [{"name": _m(d["name"]), "reason": _m(d.get("reason", "")), "files": by_doc.get(d["doc_id"], [])}
                       for d in app.get("required_documents", [])],
         "facts": [{"field": _m(f["description"]), "value": _m(f["display"]), "confirmed": bool(f.get("confirmed")),
-                   "confidence": f.get("confidence"), "document": _m(f.get("document") or ""), "page": f.get("page"),
-                   "after_revert": f.get("method") == "revert",
-                   # Who verified it on their authority, when approving (None if nobody did).
-                   "verified_by": _m(((verified.get(f["key"]) or {}).get("by") or {}).get("name") or "") or None}
+                   "confidence": f.get("confidence"), "document": _m(f.get("document") or ""), "page": f.get("page")}
                   for f in app.get("extracted_facts", [])],
         "external": [{"field": _m(x["description"]), "value": _m(x["display"]), "source": _m(x["source"])}
                      for x in app.get("external_data_display", [])],
@@ -230,24 +206,12 @@ def view(app: dict[str, Any]) -> dict[str, Any]:
                        # Inputs a check could not run without (traced through formulas when saved with them).
                        "needs": [_m(k) for k in (r.get("inputs_needed") or r.get("inputs_missing") or [])]
                        if r["status"] == "Unknown" else [],
-                       # Passed because the underwriter allowed it (the value it lacks was not filled in).
-                       "allowed": {"by": _m((a.get("by") or {}).get("name") or ""), "at": _utc(a.get("at")),
-                                   "note": _m(a.get("note") or ""), "status_engine": r.get("status_engine")}
-                       if (a := r.get("allowed_by")) else None,
                        "citation": cite(r.get("citation"))} for r in results],
             "face_match": face,
         },
-        # Not shown in the report: the open items the analytics chat and the decisions work from (services/review.py).
-        "attention": attention,
-        "reverts": _reverts(app),
         "decision": _decision(app.get("decision")),
         "note": list(PRELIMINARY),
     }
-
-
-def guide_steps(app: dict[str, Any]) -> list[dict[str, Any]]:
-    """The analysis guide's open findings saved with the application (steps that are not Pass), or []."""
-    return (app.get("guide_findings") or {}).get("items") or []
 
 
 def _face(e: dict[str, Any]) -> dict[str, Any] | None:
@@ -267,45 +231,6 @@ def _face(e: dict[str, Any]) -> dict[str, Any] | None:
             "similarity": f.get("similarity") if compared else None,
             "identity": side(f.get("identity")), "pan": side(f.get("pan")),
             "method": _m(f.get("method") or ""), "note": _m(f.get("note") or "")}
-
-
-def _reverts(app: dict[str, Any]) -> list[dict[str, Any]]:
-    """Each revert, oldest first: the underwriter's remark, what was asked, what the Relationship Manager
-    provided (typed, or read from which file and page), and eligibility before and after resubmission."""
-    out = []
-    for r in app.get("reverts") or []:
-        d = r.get("decision") or {}
-        values, docs = r.get("values") or {}, r.get("documents") or []
-        items = []
-        for q in r.get("requests") or []:
-            if q.get("kind") == "document":
-                names = [x["name"] for x in docs if q["id"] in x.get("request_ids", [])]
-                value, source = ", ".join(names), "uploaded" if names else ""
-            else:
-                v = values.get(q["id"])
-                value = (v or {}).get("display") or ""
-                source = "" if not v else ("typed by the Relationship Manager" if v.get("source") == "message" else
-                                           (v.get("file_name") or "document") + (f", page {v['page']}" if v.get("page")
-                                                                                  else ""))
-            items.append({"label": _m(q.get("label")), "kind": q.get("kind"), "value": _m(value), "source": _m(source),
-                          "asked_because": _m(q.get("asked_because") or "")})
-        changes = r.get("changes") or {}
-        out.append({
-            "n": r.get("n"), "resubmitted": r.get("status") == "resubmitted",
-            "status": "Resubmitted" if r.get("status") == "resubmitted" else "Awaiting the Relationship Manager",
-            "reason": _m(r.get("reason") or d.get("reason") or ""), "reverted_by": _m((d.get("by") or {}).get("name") or ""),
-            "reverted_at": _utc(d.get("at")), "resubmitted_at": _utc(r.get("resubmitted_at")),
-            "resubmitted_by": _m((r.get("resubmitted_by") or {}).get("name") or ""),
-            # Files that answered a request (ones that matched nothing are kept on the record, not listed).
-            "items": items, "files": [_m(x.get("name")) for x in docs if x.get("request_ids") or x.get("values")],
-            "outcome_before": (r.get("eligibility_before") or {}).get("outcome"),
-            "outcome_after": (r.get("eligibility_after") or {}).get("outcome"),
-            "value_changes": [{"label": _m(c["label"]), "before": _m(c["before"]), "after": _m(c["after"])}
-                              for c in changes.get("values", [])],
-            "rule_changes": [{"rule_id": c["rule_id"], "text": _m(c["text"]), "before": c["before"], "after": c["after"]}
-                             for c in changes.get("rules", [])],
-        })
-    return out
 
 
 DECISION_LABEL = {"approve": "Approved", "revert": "Reverted to Relationship Manager", "reject": "Rejected"}
@@ -363,10 +288,7 @@ def build_html(app: dict[str, Any]) -> str:
     out.append(_section(4, "Extracted fields"))
     out.append(_grid(["Field", "Value", "Confidence", "Document", "Page"], [
         [_e(f["field"]), _e(f["value"]) + (" <span class='small muted'>(confirmed by applicant)</span>"
-                                           if f["confirmed"] else "")
-         + (" <span class='small muted'>(provided after revert)</span>" if f["after_revert"] else "")
-         + (f" <span class='small muted'>(verified by underwriter {_e(f['verified_by'])})</span>"
-            if f["verified_by"] else ""),
+                                           if f["confirmed"] else ""),
          _pct(f["confidence"]), _e(f["document"]), _e(f["page"] or "-")]
         for f in v["facts"]]))
     if v["external"]:
@@ -399,11 +321,7 @@ def build_html(app: dict[str, Any]) -> str:
     out.append(_grid(["Rule", "Applicant value", "Policy limit", "Status", "Citation"], [
         [f"<b>{_e(r['rule_id'])}</b> {_e(r['text'])}", _e(r["value"]), _e(r["limit"]), _status(r["status"])
          + ("<br/><span class='small muted'>waivable</span>" if r["waivable_fail"] else "")
-         + (f"<br/><span class='small muted'>Needs {_e(', '.join(r['needs']))}</span>" if r["needs"] else "")
-         + (f"<br/><span class='small' style='color:{STATUS_COLOUR['Refer']}'>Allowed by underwriter"
-            f"{' (' + _e(r['allowed']['by']) + ')' if r['allowed']['by'] else ''}</span>"
-            + (f"<br/><span class='small muted'>{_e(r['allowed']['note'])}</span>" if r["allowed"]["note"] else "")
-            if r["allowed"] else ""),
+         + (f"<br/><span class='small muted'>Needs {_e(', '.join(r['needs']))}</span>" if r["needs"] else ""),
          _cite(r["citation"])] for r in v["eligibility"]["rules"]]))
     if f := v["eligibility"]["face_match"]:
         out.append("<p style='margin-top:8pt'><b>Face match: identity document vs PAN card</b></p>")
@@ -418,35 +336,7 @@ def build_html(app: dict[str, Any]) -> str:
         out.append(_grid(["Identity document", "PAN card", "Match confidence"],
                          [[where(f["identity"]), where(f["pan"]), confidence]]))
 
-    # The items needing attention are not printed: the underwriter gets them in the analytics chat
-    # ("What needs to be checked?"), with why each is open and whether it can be waived.
-    out.append(_section(7, "Reverts and responses"))
-    if not v["reverts"]:
-        out.append("<p class='muted'>None.</p>")
-    for r in v["reverts"]:
-        when = " · ".join(x for x in (r["reverted_by"] and f"by {_e(r['reverted_by'])}",
-                                      _when(r["reverted_at"]) if r["reverted_at"] else "") if x)
-        done = (f"Resubmitted{' by ' + _e(r['resubmitted_by']) if r['resubmitted_by'] else ''}"
-                f"{', ' + _when(r['resubmitted_at']) if r['resubmitted_at'] else ''}" if r["resubmitted"] else _e(r["status"]))
-        out.append(f"<p style='margin-top:6pt'><b>Revert {r['n']}</b> <span class='small muted'>{when} | {done}</span></p>"
-                   f"<div class='note' style='margin-top:2pt; border-left-color:{STATUS_COLOUR['Refer']}'>"
-                   f"<b>Underwriter's remark:</b> {_e(r['reason'] or '-')}</div>")
-        out.append(_grid(["Requested", "Provided", "Source"], [
-            [_e(i["label"]) + (" <span class='small muted'>(document)</span>" if i["kind"] == "document" else ""),
-             f"<b>{_e(i['value'])}</b>" if i["value"] else "<span class='muted'>Not yet provided</span>",
-             _e(i["source"] or "-")] for i in r["items"]]))
-        if r["outcome_before"] or r["outcome_after"]:
-            out.append(f"<p>Eligibility: {_status(r['outcome_before'] or '-')} before, "
-                       f"{_status(r['outcome_after'] or '-')} after resubmission</p>")
-        if r["value_changes"]:
-            out.append(_grid(["Changed value", "Before", "After"],
-                             [[_e(c["label"]), _e(c["before"]), _e(c["after"])] for c in r["value_changes"]]))
-        if r["rule_changes"]:
-            out.append(_grid(["Check", "Before", "After"],
-                             [[f"<b>{_e(c['rule_id'])}</b> {_e(c['text'])}", _status(c["before"]), _status(c["after"])]
-                              for c in r["rule_changes"]]))
-
-    out.append(_section(8, "Application history"))
+    out.append(_section(7, "Application history"))
     out.append(_grid(["Date and time", "Event", "Status", "By"], [
         [_when(h["at"]), f"<b>{_e(h['event'])}</b>" + (f"<br/><span class='small muted'>{_e(h['note'])}</span>"
                                                        if h["note"] else ""),

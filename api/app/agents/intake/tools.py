@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from app.services.formatting import inr
-from app.services.parsing import parse_date, parse_number
+from app.services.parsing import parse_date, parse_duration, parse_number
 from app.specs.models import ApplicationDetail
 
 __all__ = ["parse_date", "parse_number", "validate", "display"]
@@ -38,7 +38,11 @@ def validate(detail: ApplicationDetail, raw: Any) -> tuple[bool, Any, str]:
             return True, matches[0], ""
         return False, None, "Please choose one of: " + ", ".join(detail.allowed_values) + "."
     if t in ("integer", "number", "amount"):
-        v = parse_number(raw)
+        # A duration question ('..._years' / '..._months') reads "2 years 3 months" as a whole.
+        unit = "years" if detail.key.endswith("_years") else "months" if detail.key.endswith("_months") else None
+        v = parse_duration(raw, unit) if unit else None
+        if v is None:
+            v = parse_number(raw)
         if v is None:
             return False, None, "Please enter a number" + (" in rupees, like 25 lakh." if t == "amount" else ".")
         if t == "integer":

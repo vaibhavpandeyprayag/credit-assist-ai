@@ -86,7 +86,8 @@ async def chat(body: ChatRequest, user: dict[str, Any] = Depends(require_role("r
     async def produce() -> None:
         obs_context.bind_session(body.session_id)  # LLM calls of this turn count for this conversation
         try:
-            state, _ = await asyncio.to_thread(store.load, body.session_id)
+            state, prior = await asyncio.to_thread(store.load, body.session_id)
+            obs_context.bind_turn(len(prior))  # this turn's messages start at this index of the transcript
             submitted_before = state.application_number
             state = state.model_copy(update={"turn": Turn(message=body.message, action=body.action),
                                              "route": None, "next": None})

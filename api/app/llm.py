@@ -132,6 +132,7 @@ async def structured(model, msgs, effort="low", name=None):
                                      "json_schema": {"name": schema_name, "strict": True, "schema": schema}},
                 )
                 call.usage(r.usage)
+                call.raw(r)
                 msg = r.choices[0].message
                 call.output(msg.content or msg.refusal)
                 if msg.refusal:
@@ -159,6 +160,8 @@ async def stream_text(msgs: list[dict[str, Any]], effort: Effort = "medium") -> 
                     stream_options={"include_usage": True},  # a last chunk carries the token usage
                 )
                 async for chunk in stream:
+                    call.first_chunk()  # time to first chunk (recorded once)
+                    call.raw_chunk(chunk)
                     if chunk.usage is not None:
                         call.usage(chunk.usage)
                     if chunk.choices and (delta := chunk.choices[0].delta.content):
@@ -204,8 +207,8 @@ async def embed(texts: list[str]) -> list[list[float]]:
                         model=settings.embedding_model, input=batch, dimensions=settings.embedding_dimensions,
                     )
                     call.usage(getattr(r, "usage", None))
+                    call.raw(r)
                     call.output(f"{len(r.data)} embedding(s) of {settings.embedding_dimensions} dimensions")
-                    call.estimate_input(batch)  # only when the provider reported no usage
                 data = r.data
                 if all(d.index is not None for d in data):  # some compatible providers omit the index
                     data = sorted(data, key=lambda d: d.index)

@@ -1,7 +1,7 @@
 """Model prices in USD per 1M tokens, and the cost of one call.
 
 Prices are list prices as of December 2026 (OpenAI: gpt-6-luna; Groq: openai/gpt-oss-120b, cached input at
-50%; Google AI Studio: gemini-embedding-2).
+50%). Embedding models are not priced: their calls are recorded without a cost.
 A model missing here is recorded without a cost (shown as "-" on the dashboard): add it to PRICES.
 The cost is computed when the call is recorded, so a later price change does not rewrite history.
 """
@@ -19,8 +19,6 @@ class Price(TypedDict):
 PRICES: dict[str, Price] = {
     "gpt-6-luna": {"input": 0.10, "cached_input": 0.01, "output": 0.50},
     "openai/gpt-oss-120b": {"input": 0.15, "cached_input": 0.075, "output": 0.60},  # Groq
-    "gemini-embedding-2": {"input": 0.20, "cached_input": 0.20, "output": 0.0},
-    "text-embedding-3-small": {"input": 0.02, "cached_input": 0.02, "output": 0.0},
 }
 
 PER = 1_000_000

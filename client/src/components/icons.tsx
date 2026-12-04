@@ -12,6 +12,14 @@ const base: SVGProps<SVGSVGElement> = {
   "aria-hidden": true,
 };
 
+/** A dollar coin: money, cost. */
+export const CoinIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M14.8 9.2c-.4-.9-1.5-1.5-2.8-1.5-1.6 0-2.8.8-2.8 2.1 0 2.9 5.8 1.5 5.8 4.4 0 1.3-1.3 2.1-3 2.1-1.4 0-2.6-.6-3-1.6M12 6v1.7M12 16.3V18" />
+  </svg>
+);
+
 export const UserIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="8" r="4" />

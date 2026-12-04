@@ -20,9 +20,12 @@ export default function MyApplications() {
         title="My applications"
         subtitle={count === null ? "Applications you have submitted to underwriting." : `${count} application${count === 1 ? "" : "s"} submitted to underwriting.`}
         actions={
-          <button type="button" onClick={newChat} className={PRIMARY}>
-            <ChatPlusIcon width={18} height={18} /> New application
-          </button>
+          // With no applications yet, the empty state below has its own "Start an application" button.
+          count ? (
+            <button type="button" onClick={newChat} className={PRIMARY}>
+              <ChatPlusIcon width={18} height={18} /> New application
+            </button>
+          ) : undefined
         }
       />
       {load.state === "error" && <ErrorNotice message={load.message} onRetry={reload} />}

@@ -41,12 +41,13 @@ export function PageHeader({ eyebrow, title, subtitle, actions }: { eyebrow?: st
 
 export const CARD = "rounded-2xl border border-line/60 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]";
 
-export function StatCard({ label, value, hint, Icon, tone = "primary" }: {
+export function StatCard({ label, value, hint, Icon, tone = "primary", compact = false }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
   tone?: "primary" | "emerald" | "amber" | "red";
+  compact?: boolean; // a slightly smaller card (less padding, smaller icon and figure)
 }) {
   const tones = {
     primary: "bg-primary/10 text-deep",
@@ -55,14 +56,14 @@ export function StatCard({ label, value, hint, Icon, tone = "primary" }: {
     red: "bg-red-50 text-red-700",
   };
   return (
-    <div className={CARD + " p-5"}>
+    <div className={CARD + (compact ? " px-4 py-3.5" : " p-5")}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-charcoal/60">{label}</p>
-        <span className={"flex h-9 w-9 items-center justify-center rounded-xl " + tones[tone]}>
-          <Icon width={18} height={18} />
+        <span className={"flex items-center justify-center rounded-xl " + (compact ? "h-8 w-8 " : "h-9 w-9 ") + tones[tone]}>
+          <Icon width={compact ? 16 : 18} height={compact ? 16 : 18} />
         </span>
       </div>
-      <p className="mt-3 text-3xl font-semibold tracking-tight text-charcoal tabular-nums">{value}</p>
+      <p className={"font-semibold tracking-tight text-charcoal tabular-nums " + (compact ? "mt-1.5 text-2xl" : "mt-3 text-3xl")}>{value}</p>
       {hint && <p className="mt-1 text-xs text-charcoal/55">{hint}</p>}
     </div>
   );

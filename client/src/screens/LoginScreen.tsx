@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { homeFor, useAuth } from "../auth/AuthContext";
-import { BriefcaseIcon, ChartIcon, EyeIcon, EyeOffIcon, FileIcon, LockIcon, ScaleIcon, ShieldCheckIcon, SparkIcon, UserIcon } from "../components/icons";
+import { BriefcaseIcon, ChartIcon, EyeIcon, EyeOffIcon, LockIcon, ScaleIcon, SparkIcon, UserIcon } from "../components/icons";
 import type { Role } from "../types";
 
 const ROLES: { id: Role; label: string; hint: string; placeholder: string; Icon: typeof UserIcon }[] = [
   { id: "rm", label: "Relationship Manager", hint: "Originate and submit applications", placeholder: "e.g. rm1", Icon: BriefcaseIcon },
   { id: "uw", label: "Underwriter", hint: "Review and decide applications", placeholder: "e.g. uw1", Icon: ScaleIcon },
   { id: "admin", label: "Admin", hint: "Monitor system observability", placeholder: "e.g. admin", Icon: ChartIcon },
-];
-
-const FEATURES = [
-  { Icon: SparkIcon, title: "Policy-grounded answers", text: "Every answer cites the bank's own policy documents." },
-  { Icon: FileIcon, title: "Documents read for you", text: "Uploads are classified and their fields extracted." },
-  { Icon: ShieldCheckIcon, title: "Eligibility checked in code", text: "Rules are applied deterministically, with sources." },
 ];
 
 const INPUT =
@@ -82,19 +76,6 @@ export default function LoginScreen() {
           <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-white/70">
             One workspace for loan origination and review, from the first conversation to the underwriter's desk.
           </p>
-          <ul className="mt-10 space-y-5">
-            {FEATURES.map(({ Icon, title, text }) => (
-              <li key={title} className="flex gap-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
-                  <Icon width={18} height={18} />
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold">{title}</span>
-                  <span className="block text-sm text-white/60">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
 
         <p className="relative text-xs uppercase tracking-[0.2em] text-white/50">AI-assisted · Human decides</p>

@@ -26,11 +26,6 @@ export default function RmDashboard() {
         eyebrow={today}
         title={`${greeting()}, ${first}`}
         subtitle="Here is how your applications are moving."
-        actions={
-          <button type="button" onClick={newChat} className={PRIMARY}>
-            <ChatPlusIcon width={18} height={18} /> New application
-          </button>
-        }
       />
 
       {load.state === "error" && <ErrorNotice message={load.message} onRetry={reload} />}

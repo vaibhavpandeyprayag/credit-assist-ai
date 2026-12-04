@@ -3,11 +3,16 @@ import { Navigate, Route, Routes, useLocation, useParams } from "react-router-do
 import { homeFor, useAuth } from "./auth/AuthContext";
 import { startNewChat } from "./hooks/useAssistant";
 import { reindexCorpus } from "./api";
-import { ChartIcon, ChatIcon, ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon } from "./components/icons";
+import { BoltIcon, ChartIcon, ChatIcon, ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon, UploadIcon } from "./components/icons";
 import AppShell, { type AccountAction, type NavItem } from "./components/layout/AppShell";
 import AgentCallsView from "./observability/AgentCallsView";
 import CallDetailView from "./observability/CallDetailView";
 import ObservabilityDashboard from "./observability/ObservabilityDashboard";
+import ModelsView from "./observability/ModelsView";
+import SessionDetailView from "./observability/SessionDetailView";
+import SessionsView from "./observability/SessionsView";
+import UploadDetailView from "./observability/UploadDetailView";
+import UploadsView from "./observability/UploadsView";
 import ApplicationReportView from "./screens/ApplicationReportView";
 import LoginScreen from "./screens/LoginScreen";
 import ChatHistory from "./screens/rm/ChatHistory";
@@ -27,7 +32,12 @@ const RM_NAV: NavItem[] = [
 
 const UW_NAV: NavItem[] = [{ to: "/uw", label: "Application queue", Icon: InboxIcon }];
 
-const ADMIN_NAV: NavItem[] = [{ to: "/admin", label: "Observability", Icon: ChartIcon }];
+const ADMIN_NAV: NavItem[] = [
+  { to: "/admin", label: "Dashboard", Icon: ChartIcon, end: true },
+  { to: "/admin/sessions", label: "Sessions", Icon: ChatIcon },
+  { to: "/admin/models", label: "Models", Icon: BoltIcon },
+  { to: "/admin/uploads", label: "Uploads", Icon: UploadIcon },
+];
 
 // In the menu that opens from the Relationship Manager's name.
 const RM_ACCOUNT_ACTIONS: AccountAction[] = [
@@ -112,6 +122,11 @@ export default function App() {
         <Route index element={<ObservabilityDashboard />} />
         <Route path="agents/:agent" element={<AgentCallsView />} />
         <Route path="calls/:id" element={<CallDetailView />} />
+        <Route path="sessions" element={<SessionsView />} />
+        <Route path="models" element={<ModelsView />} />
+        <Route path="uploads" element={<UploadsView />} />
+        <Route path="uploads/:id" element={<UploadDetailView />} />
+        <Route path="sessions/:id" element={<SessionDetailView />} />
       </Route>
       <Route path="*" element={<Home />} />
     </Routes>

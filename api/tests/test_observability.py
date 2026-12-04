@@ -1,5 +1,6 @@
 """Observability: cost, agent attribution, call tracking and the summary totals (no database)."""
 import asyncio
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -46,6 +47,20 @@ def test_session_binding_reaches_tasks():
     assert asyncio.run(main()) == ("s-123", "s-123")
 
 
+def test_turn_is_recorded_with_the_call(monkeypatch):
+    out = []
+    monkeypatch.setattr(recorder, "save", out.append)
+
+    async def main():
+        context.bind_session("s-1")
+        context.bind_turn(6)
+        async with recorder.track("chat", "gpt-6-luna"):
+            pass
+
+    asyncio.run(main())
+    assert (out[0]["session_id"], out[0]["turn"]) == ("s-1", 6)
+
+
 # ---------- tracking ----------
 @pytest.fixture
 def saved(monkeypatch):
@@ -69,15 +84,46 @@ def test_track_ok_records_usage_and_cost(saved):
     assert doc["latency_ms"] >= 0
 
 
-def test_embedding_without_usage_is_estimated(saved):
+def test_embedding_without_usage_has_no_tokens_or_cost(saved):
     async def main():
         async with recorder.track("embedding", "gemini-embedding-2") as call:
-            call.usage(None)
-            call.estimate_input(["a" * 40, "b" * 10])
+            call.usage(None)  # the provider reported no usage: nothing is estimated
 
     asyncio.run(main())
-    assert saved[0]["input_tokens"] == 13 and saved[0]["tokens_estimated"] is True
-    assert saved[0]["cost_usd"] == pytest.approx(13 * 0.20 / 1_000_000)
+    assert (saved[0]["input_tokens"], saved[0]["output_tokens"], saved[0]["cost_usd"]) == (None, None, None)
+    assert "tokens_estimated" not in saved[0]
+
+
+def test_first_chunk_latency_is_saved_once(saved):
+    async def main():
+        async with recorder.track("stream", "gpt-6-luna") as call:
+            await asyncio.sleep(0.02)
+            call.first_chunk()
+            first = call.first_chunk_ms
+            await asyncio.sleep(0.02)
+            call.first_chunk()  # later chunks do not change it
+            assert call.first_chunk_ms == first
+        async with recorder.track("chat", "gpt-6-luna"):
+            pass
+
+    asyncio.run(main())
+    stream, chat = saved
+    assert 15 <= stream["first_chunk_ms"] < stream["latency_ms"]
+    assert chat["first_chunk_ms"] is None
+
+
+def test_latency_is_llm_only_and_first_chunk_for_qna():
+    qna_stream = {"agent": "qna", "kind": "stream", "status": "ok", "latency_ms": 2000, "first_chunk_ms": 400}
+    old_qna_stream = {"agent": "qna", "kind": "stream", "status": "ok", "latency_ms": 1500}  # before first_chunk_ms
+    other_stream = {"agent": "eligibility", "kind": "stream", "status": "ok", "latency_ms": 900, "first_chunk_ms": 300}
+    chat = {"agent": "qna", "kind": "chat", "status": "ok", "latency_ms": 600}
+    embedding = {"agent": "qna", "kind": "embedding", "status": "ok", "latency_ms": 100}
+    assert [report.shown_latency(c) for c in (qna_stream, old_qna_stream, other_stream, chat, embedding)] == \
+        [400, 1500, 900, 600, None]
+    assert report.latency_fields(qna_stream) == {"latency_ms": 400, "first_chunk_ms": 400, "total_latency_ms": 2000}
+    assert report.latency_fields(embedding) == {"latency_ms": None, "first_chunk_ms": None, "total_latency_ms": None}
+    t = report._totals([qna_stream, chat, embedding])
+    assert t["llm_avg_latency_ms"] == 500  # (400 + 600) / 2: first chunk for the Q&A reply, embedding left out
 
 
 def test_track_error_is_recorded_and_raised(saved):
@@ -121,6 +167,7 @@ def test_prompt_saved_as_text_with_images_replaced(saved):
 def test_http_error_name_and_code(saved):
     class BadRequestError(Exception):
         status_code = 400
+        body = {"error": {"message": "messages[1].content must be a string"}}
 
     async def main():
         async with recorder.track("chat", "gpt-6-luna"):
@@ -129,6 +176,47 @@ def test_http_error_name_and_code(saved):
     with pytest.raises(BadRequestError):
         asyncio.run(main())
     assert (saved[0]["response_name"], saved[0]["status_code"]) == ("BadRequestError", 400)
+    assert json.loads(saved[0]["raw_response"]) == {"status_code": 400, "body": BadRequestError.body}
+
+
+def test_entire_response_is_saved(saved):
+    class Fake:  # stands in for an SDK response object
+        def __init__(self, data):
+            self.data = data
+
+        def model_dump(self, mode="json"):
+            return self.data
+
+    async def main():
+        async with recorder.track("chat", "gpt-6-luna") as call:
+            call.raw(Fake({"id": "r1", "choices": [{"finish_reason": "stop"}]}))
+        async with recorder.track("stream", "gpt-6-luna") as call:
+            call.raw_chunk(Fake({"id": "c1"}))
+            call.raw_chunk(Fake({"id": "c2"}))
+
+    asyncio.run(main())
+    assert json.loads(saved[0]["raw_response"]) == {"id": "r1", "choices": [{"finish_reason": "stop"}]}
+    assert json.loads(saved[1]["raw_response"])["stream_chunks"] == 2
+
+
+def test_stream_chunks_are_merged_into_one_response():
+    chunks = [
+        {"id": "x1", "created": 1, "model": "m", "usage": None, "system_fingerprint": "fp",
+         "choices": [{"index": 0, "delta": {"role": "assistant", "content": "", "reasoning": "Think"},
+                      "finish_reason": None}]},
+        {"id": "x1", "created": 1, "model": "m", "usage": None,
+         "choices": [{"index": 0, "delta": {"content": "Home", "reasoning": "ing"}, "finish_reason": None}]},
+        {"id": "x1", "created": 1, "model": "m", "usage": None,
+         "choices": [{"index": 0, "delta": {"content": " loan"}, "finish_reason": "stop"}]},
+        {"id": "x1", "created": 1, "model": "m", "choices": [],
+         "usage": {"prompt_tokens": 10, "completion_tokens": 3}},
+    ]
+    r = recorder.assemble_stream(chunks)
+    msg = r["choices"][0]["message"]
+    assert (msg["role"], msg["content"], msg["reasoning"]) == ("assistant", "Home loan", "Thinking")
+    assert r["choices"][0]["finish_reason"] == "stop"
+    assert r["usage"] == {"prompt_tokens": 10, "completion_tokens": 3}
+    assert (r["id"], r["system_fingerprint"], r["stream_chunks"]) == ("x1", "fp", 4)
 
 
 def test_long_text_is_cut():
@@ -148,19 +236,23 @@ def test_outcome_of_new_and_older_records(doc, expected):
 
 
 # ---------- summary ----------
-def test_totals_and_p95():
+def test_totals():
     at = datetime(2026, 12, 3, tzinfo=timezone.utc)
     calls = [
         {"at": at, "status": "ok", "latency_ms": 100, "input_tokens": 10, "output_tokens": 5, "cost_usd": 0.001},
         {"at": at, "status": "ok", "latency_ms": 300, "input_tokens": 20, "output_tokens": 5, "cost_usd": 0.002},
         {"at": at, "status": "error", "latency_ms": 5, "cost_usd": None},
-        {"at": at, "status": "cancelled", "latency_ms": 50, "cost_usd": None},
+        {"at": at, "status": "cancelled", "latency_ms": 50, "cost_usd": None, "kind": "embedding"},
     ]
     t = report._totals(calls)
     assert (t["calls"], t["errors"], t["cancelled"]) == (4, 1, 1)
+    assert (t["llm_calls"], t["embedding_calls"]) == (3, 1)
     assert t["error_rate"] == 0.25
-    assert t["avg_latency_ms"] == 200  # successful calls only
+    assert t["llm_avg_latency_ms"] == 200  # successful calls only
+    embedding_ok = {"at": at, "status": "ok", "latency_ms": 900, "kind": "embedding"}
+    t2 = report._totals([*calls, embedding_ok])
+    assert t2["llm_avg_latency_ms"] == 200  # the embedding call is left out
+    assert "avg_latency_ms" not in t2  # the average that included embedding calls is gone
     assert (t["input_tokens"], t["output_tokens"]) == (30, 10)
     assert t["cost_usd"] == pytest.approx(0.003) and t["unpriced_calls"] == 2
-    assert report.p95([float(i) for i in range(1, 101)]) == 95
-    assert report.p95([]) is None
+    assert "p95_latency_ms" not in t

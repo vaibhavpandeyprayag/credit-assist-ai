@@ -1,11 +1,14 @@
 import { useCallback, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { AlertCircleIcon, BoltIcon, ChartIcon, ClockIcon, EyeIcon, RefreshIcon, SparklesIcon } from "../components/icons";
+import { AlertCircleIcon, BoltIcon, ChartIcon, ChatIcon, ClipboardIcon, ClockIcon, CoinIcon, RefreshIcon } from "../components/icons";
 import { CARD, ErrorNotice, PageHeader, Skeleton, StatCard, useLoad } from "../components/ui/common";
 import { dateTime } from "../lib/format";
-import { getObservabilitySummary } from "./api";
-import type { AgentUsage, ApplicationUsage, ObservabilitySummary, UsageTotals } from "./types";
+import { getObservabilitySummary, getUploads } from "./api";
+import { UploadStatCards } from "./UploadsView";
+import { CALL_TYPES, CallSplit, CallTypeLegend } from "./callTypes";
+import ViewIconLink from "./ViewIconLink";
+import type { AgentUsage, ObservabilitySummary } from "./types";
 
 export const RANGES = [
   { days: 1, label: "24 hours" },
@@ -30,9 +33,15 @@ export const agentLabel = (a: string) => AGENT_LABEL[a] ?? a;
 /** One agent's list of calls, for the same time range. */
 export const callsPath = (agent: string, days: number) => `/admin/agents/${encodeURIComponent(agent)}?days=${days}`;
 
-/** One call's details; the agent and range are kept for the way back. */
-export const callPath = (id: string, agent: string, days: number) =>
-  `/admin/calls/${encodeURIComponent(id)}?agent=${encodeURIComponent(agent)}&days=${days}`;
+/** One call's details. `from` is the page that links to it (path and query), so its Back link returns there. */
+export const callPath = (id: string, from: string) =>
+  `/admin/calls/${encodeURIComponent(id)}?from=${encodeURIComponent(from)}`;
+
+/** A `from` value that is safe to go back to: an admin page of this app (never another site). */
+export function backTarget(from: string | null, fallback = "/admin"): string {
+  if (!from || from.startsWith("//") || !(from === "/admin" || from.startsWith("/admin/") || from.startsWith("/admin?"))) return fallback;
+  return from;
+}
 
 // ---------- formatting ----------
 const int = (n: number) => n.toLocaleString("en-IN");
@@ -58,7 +67,7 @@ export function ms(n: number | null): string {
 
 const pctText = (r: number) => `${(r * 100).toFixed(r > 0 && r < 0.1 ? 1 : 0)}%`;
 
-/** Admin home: LLM usage (calls, latency, errors) and token usage and cost, by agent and by application. */
+/** Admin home: model usage (calls, latency, errors) and token usage and cost, by agent. */
 export default function ObservabilityDashboard() {
   const { user } = useAuth();
   // The range is in the URL, so coming back from an agent's calls keeps it.
@@ -66,14 +75,20 @@ export default function ObservabilityDashboard() {
   const days = RANGES.find((r) => String(r.days) === params.get("days"))?.days ?? 7;
   const setDays = (d: number) => setParams(d === 7 ? {} : { days: String(d) }, { replace: true });
   const fetcher = useCallback((signal: AbortSignal) => getObservabilitySummary(days, signal), [days]);
-  const { load, reload } = useLoad(fetcher);
+  const { load, reload: reloadSummary } = useLoad(fetcher);
+  const uploadsFetcher = useCallback((signal: AbortSignal) => getUploads(days, signal), [days]);
+  const { load: uploads, reload: reloadUploads } = useLoad(uploadsFetcher);
+  const reload = () => {
+    reloadSummary();
+    reloadUploads();
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-8 sm:py-10">
       <PageHeader
         eyebrow={`Welcome, ${user?.name.split(" ")[0] ?? ""}`}
-        title="Observability"
-        subtitle="LLM calls, latency and errors, and token usage and cost, by agent and by application."
+        title="Dashboard"
+        subtitle="Model calls, latency and errors, and token usage and cost, by agent."
         actions={
           <>
             <RangePicker days={days} onChange={setDays} />
@@ -90,12 +105,18 @@ export default function ObservabilityDashboard() {
 
       {load.state === "error" && <ErrorNotice message={load.message} onRetry={reload} />}
       {load.state === "loading" && <LoadingView />}
-      {load.state === "ready" && <SummaryView data={load.data} days={days} />}
+      {load.state === "ready" && (
+        <SummaryView
+          data={load.data}
+          days={days}
+          uploads={uploads.state === "ready" ? <UploadStatCards t={uploads.data.totals} /> : null}
+        />
+      )}
     </div>
   );
 }
 
-function RangePicker({ days, onChange }: { days: number; onChange: (d: number) => void }) {
+export function RangePicker({ days, onChange }: { days: number; onChange: (d: number) => void }) {
   return (
     <div role="radiogroup" aria-label="Time range" className="inline-flex rounded-xl bg-white p-1 ring-1 ring-line/70">
       {RANGES.map((r) => {
@@ -125,7 +146,7 @@ function LoadingView() {
     <div aria-busy="true" aria-label="Loading observability data" className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-32" />
+          <Skeleton key={i} className="h-24" />
         ))}
       </div>
       <Skeleton className="h-64" />
@@ -134,7 +155,7 @@ function LoadingView() {
   );
 }
 
-function SummaryView({ data, days }: { data: ObservabilitySummary; days: number }) {
+function SummaryView({ data, days, uploads }: { data: ObservabilitySummary; days: number; uploads: ReactNode }) {
   const t = data.totals;
   if (t.calls === 0) {
     return (
@@ -142,7 +163,7 @@ function SummaryView({ data, days }: { data: ObservabilitySummary; days: number 
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-deep">
           <ChartIcon width={22} height={22} aria-hidden />
         </span>
-        <h2 className="mt-4 text-base font-semibold text-charcoal">No LLM calls in this period</h2>
+        <h2 className="mt-4 text-base font-semibold text-charcoal">No model calls in this period</h2>
         <p className="mt-1 max-w-sm text-sm text-charcoal/60">Calls are recorded as Relationship Managers use the assistant.</p>
       </div>
     );
@@ -150,21 +171,47 @@ function SummaryView({ data, days }: { data: ObservabilitySummary; days: number 
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="LLM calls" value={int(t.calls)} hint={`${int(t.errors)} errors · ${int(t.cancelled)} cancelled`} Icon={BoltIcon} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
+          compact
+          label="Model calls"
+          value={int(t.calls)}
+          hint={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className={"h-1.5 w-1.5 rounded-full " + CALL_TYPES[0].swatch} />
+                {int(t.llm_calls)} LLM
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className={"h-1.5 w-1.5 rounded-full " + CALL_TYPES[1].swatch} />
+                {int(t.embedding_calls)} embedding
+              </span>
+              <span>{int(t.errors)} errors</span>
+            </span>
+          }
+          Icon={BoltIcon}
+        />
+        <StatCard
+          compact
           label="Error rate"
           value={pctText(t.error_rate)}
           hint={`${int(t.errors)} of ${int(t.calls)} calls failed`}
           Icon={AlertCircleIcon}
           tone={t.error_rate >= 0.05 ? "red" : t.error_rate > 0 ? "amber" : "emerald"}
         />
-        <StatCard label="Avg latency" value={ms(t.avg_latency_ms)} hint={`p95 ${ms(t.p95_latency_ms)}`} Icon={ClockIcon} />
         <StatCard
+          compact
+          label="Avg latency"
+          value={ms(t.llm_avg_latency_ms)}
+          hint="Successful LLM calls (streamed: to first chunk; embedding excluded)"
+          Icon={ClockIcon}
+        />
+        <StatCard
+          compact
           label="Cost (USD)"
           value={usd(t.cost_usd)}
           hint={`${tokens(t.input_tokens)} in · ${tokens(t.output_tokens)} out tokens`}
-          Icon={SparklesIcon}
+          Icon={CoinIcon}
         />
       </div>
 
@@ -174,17 +221,27 @@ function SummaryView({ data, days }: { data: ObservabilitySummary; days: number 
         </p>
       )}
 
-      <Section title="LLM usage by agent" subtitle="Every attempt counts as a call, so a retried call counts twice. Latency is for successful calls.">
-        <UsageTable rows={data.by_agent} days={days} />
-        {data.recent_errors.length > 0 && <RecentErrors errors={data.recent_errors} />}
-      </Section>
+      {uploads}
 
-      <Section title="Token usage and cost" subtitle="Cost is computed from each model's list price when the call is made.">
-        <h3 className="px-5 pt-1 text-sm font-semibold text-charcoal">By agent</h3>
-        <CostByAgentTable rows={data.by_agent} total={t.cost_usd} />
-        <h3 className="border-t border-line/60 px-5 pt-5 text-sm font-semibold text-charcoal">By application</h3>
-        <CostByApplicationTable rows={data.by_application} unattributed={data.unattributed} />
-        <Prices prices={data.prices} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard compact label="Sessions" value={int(data.counts.sessions)} hint="Conversations that called a model in this period" Icon={ChatIcon} />
+        <StatCard
+          compact
+          label="Applications"
+          value={int(data.counts.applications)}
+          hint="Applications submitted in this period"
+          Icon={ClipboardIcon}
+          tone="emerald"
+        />
+      </div>
+
+      <Section
+        title="Model usage, tokens and cost by agent"
+        subtitle="Every attempt counts as a call, so a retried call counts twice. Latency is the average of successful LLM calls, counting a streamed reply until its first chunk (embedding calls excluded). Cost is computed from each model's list price when the call is made."
+      >
+        <CallTypeLegend className="px-5 pb-3" />
+        <AgentTable rows={data.by_agent} days={days} totalCost={t.cost_usd} />
+        {data.recent_errors.length > 0 && <RecentErrors errors={data.recent_errors} />}
       </Section>
     </>
   );
@@ -216,20 +273,23 @@ function Bar({ share, tone = "bg-primary" }: { share: number; tone?: string }) {
   );
 }
 
-function UsageTable({ rows, days }: { rows: AgentUsage[]; days: number }) {
+/** Per agent: usage (calls, errors, latency) and tokens and cost, in one table. */
+function AgentTable({ rows, days, totalCost }: { rows: AgentUsage[]; days: number; totalCost: number }) {
   const max = Math.max(...rows.map((r) => r.calls), 1);
+  const sub = "block text-[11px] font-normal text-charcoal/50";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px]">
-        <caption className="sr-only">LLM calls, errors and latency by agent</caption>
+      <table className="w-full min-w-[900px]">
+        <caption className="sr-only">Model calls, errors, latency, tokens and cost by agent</caption>
         <thead className="border-y border-line/60 bg-surface/60">
           <tr>
             <th scope="col" className={TH}>Agent</th>
             <th scope="col" className={THR}>Calls</th>
             <th scope="col" className={THR}>Errors</th>
-            <th scope="col" className={THR}>Error rate</th>
-            <th scope="col" className={THR}>Avg latency</th>
-            <th scope="col" className={THR}>p95 latency</th>
+            <th scope="col" className={THR}>Latency</th>
+            <th scope="col" className={THR}>Input tokens</th>
+            <th scope="col" className={THR}>Output tokens</th>
+            <th scope="col" className={THR}>Cost</th>
             <th scope="col" className={THR}>
               <span className="sr-only">Calls list</span>
             </th>
@@ -247,21 +307,31 @@ function UsageTable({ rows, days }: { rows: AgentUsage[]; days: number }) {
                 </Link>
                 <Bar share={r.calls / max} />
               </th>
-              <td className={TDR}>{int(r.calls)}</td>
+              <td className={TDR}>
+                {int(r.calls)}
+                <CallSplit llm={r.llm_calls} embedding={r.embedding_calls} />
+              </td>
               <td className={TDR}>
                 {r.errors > 0 ? <span className="font-semibold text-red-700">{int(r.errors)}</span> : <span className="text-charcoal/40">0</span>}
+                <span className={sub}>{pctText(r.error_rate)} rate</span>
               </td>
-              <td className={TDR}>{pctText(r.error_rate)}</td>
-              <td className={TDR}>{ms(r.avg_latency_ms)}</td>
-              <td className={TDR}>{ms(r.p95_latency_ms)}</td>
+              <td className={TDR}>
+                {ms(r.llm_avg_latency_ms)}
+              </td>
+              <td className={TDR}>
+                {tokens(r.input_tokens)}
+                <span className={sub}>{tokens(r.cached_tokens)} cached</span>
+              </td>
+              <td className={TDR}>
+                {tokens(r.output_tokens)}
+                {r.reasoning_tokens > 0 && <span className={sub}>{tokens(r.reasoning_tokens)} reasoning</span>}
+              </td>
+              <td className={TDR}>
+                <span className="font-semibold">{usd(r.cost_usd)}</span>
+                <span className={sub}>{pctText(totalCost > 0 ? r.cost_usd / totalCost : 0)} of total</span>
+              </td>
               <td className={TD + " text-right"}>
-                <Link
-                  to={callsPath(r.agent, days)}
-                  aria-label={`View ${agentLabel(r.agent)} calls`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold text-charcoal transition hover:border-primary hover:text-deep focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
-                >
-                  <EyeIcon width={14} height={14} aria-hidden /> View
-                </Link>
+                <ViewIconLink to={callsPath(r.agent, days)} label={`View ${agentLabel(r.agent)} calls`} />
               </td>
             </tr>
           ))}
@@ -291,115 +361,3 @@ function RecentErrors({ errors }: { errors: ObservabilitySummary["recent_errors"
   );
 }
 
-function CostByAgentTable({ rows, total }: { rows: AgentUsage[]; total: number }) {
-  const sorted = [...rows].sort((a, b) => b.cost_usd - a.cost_usd);
-  return (
-    <div className="overflow-x-auto pb-4">
-      <table className="mt-2 w-full min-w-[640px]">
-        <caption className="sr-only">Token usage and cost by agent</caption>
-        <thead className="border-y border-line/60 bg-surface/60">
-          <tr>
-            <th scope="col" className={TH}>Agent</th>
-            <th scope="col" className={THR}>Input tokens</th>
-            <th scope="col" className={THR}>Cached</th>
-            <th scope="col" className={THR}>Output tokens</th>
-            <th scope="col" className={THR}>Cost</th>
-            <th scope="col" className={THR}>Share</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line/50">
-          {sorted.map((r) => {
-            const share = total > 0 ? r.cost_usd / total : 0;
-            return (
-              <tr key={r.agent}>
-                <th scope="row" className={TD + " text-left font-medium"}>
-                  {agentLabel(r.agent)}
-                  <Bar share={share} tone="bg-deep" />
-                </th>
-                <td className={TDR}>{tokens(r.input_tokens)}</td>
-                <td className={TDR + " text-charcoal/60"}>{tokens(r.cached_tokens)}</td>
-                <td className={TDR}>{tokens(r.output_tokens)}</td>
-                <td className={TDR + " font-semibold"}>{usd(r.cost_usd)}</td>
-                <td className={TDR}>{pctText(share)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function applicationName(r: ApplicationUsage): ReactNode {
-  if (r.application_numbers.length) return r.application_numbers.join(", ");
-  return <span className="text-charcoal/60">{r.deleted ? "Deleted conversation" : "Not submitted"}</span>;
-}
-
-function CostByApplicationTable({ rows, unattributed }: { rows: ApplicationUsage[]; unattributed: UsageTotals }) {
-  if (!rows.length && !unattributed.calls) return <p className="px-5 py-4 text-sm text-charcoal/60">No application has used the LLM in this period.</p>;
-  return (
-    <div className="overflow-x-auto">
-      <table className="mt-2 w-full min-w-[760px]">
-        <caption className="sr-only">Token usage and cost by application</caption>
-        <thead className="border-y border-line/60 bg-surface/60">
-          <tr>
-            <th scope="col" className={TH}>Application</th>
-            <th scope="col" className={TH}>Product</th>
-            <th scope="col" className={TH}>RM</th>
-            <th scope="col" className={THR}>Calls</th>
-            <th scope="col" className={THR}>Input</th>
-            <th scope="col" className={THR}>Output</th>
-            <th scope="col" className={THR}>Cost</th>
-            <th scope="col" className={THR}>Last call</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line/50">
-          {rows.map((r) => (
-            <tr key={r.session_id}>
-              <th scope="row" className={TD + " text-left font-medium"}>
-                {applicationName(r)}
-                <span className="block font-mono text-[11px] font-normal text-charcoal/45" title="Conversation id">
-                  {r.session_id.slice(0, 12)}
-                </span>
-              </th>
-              <td className={TD}>{r.product ?? <span className="text-charcoal/40">-</span>}</td>
-              <td className={TD}>{r.owner ?? <span className="text-charcoal/40">-</span>}</td>
-              <td className={TDR}>{int(r.calls)}</td>
-              <td className={TDR}>{tokens(r.input_tokens)}</td>
-              <td className={TDR}>{tokens(r.output_tokens)}</td>
-              <td className={TDR + " font-semibold"}>{usd(r.cost_usd)}</td>
-              <td className={TDR + " text-xs text-charcoal/60"}>{dateTime(r.last_at)}</td>
-            </tr>
-          ))}
-        </tbody>
-        {unattributed.calls > 0 && (
-          <tfoot className="border-t border-line/60 bg-surface/40">
-            <tr>
-              <th scope="row" colSpan={3} className={TD + " text-left font-medium text-charcoal/70"}>
-                Not tied to an application
-                <span className="block text-[11px] font-normal text-charcoal/50">Policy indexing and other background work</span>
-              </th>
-              <td className={TDR}>{int(unattributed.calls)}</td>
-              <td className={TDR}>{tokens(unattributed.input_tokens)}</td>
-              <td className={TDR}>{tokens(unattributed.output_tokens)}</td>
-              <td className={TDR + " font-semibold"}>{usd(unattributed.cost_usd)}</td>
-              <td className={TDR + " text-xs text-charcoal/60"}>{dateTime(unattributed.last_at)}</td>
-            </tr>
-          </tfoot>
-        )}
-      </table>
-    </div>
-  );
-}
-
-function Prices({ prices }: { prices: ObservabilitySummary["prices"] }) {
-  return (
-    <p className="border-t border-line/60 px-5 py-3 text-xs text-charcoal/55">
-      Prices (USD per 1M tokens):{" "}
-      {Object.entries(prices)
-        .map(([m, p]) => `${m} ${usd(p.input)} in, ${usd(p.cached_input)} cached, ${usd(p.output)} out`)
-        .join(" · ")}
-      . Calls with no price or no reported token usage have no cost.
-    </p>
-  );
-}

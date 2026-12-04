@@ -41,9 +41,12 @@ export default function ChatHistory() {
             <button type="button" onClick={reload} className={SECONDARY}>
               <RefreshIcon width={16} height={16} /> Refresh
             </button>
-            <button type="button" onClick={newChat} className={PRIMARY}>
-              <ChatPlusIcon width={18} height={18} /> New chat
-            </button>
+            {/* With no conversations yet, the empty state below has its own "Start a chat" button. */}
+            {!!count && (
+              <button type="button" onClick={newChat} className={PRIMARY}>
+                <ChatPlusIcon width={18} height={18} /> New chat
+              </button>
+            )}
           </>
         }
       />

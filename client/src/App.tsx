@@ -3,9 +3,25 @@ import { Navigate, Route, Routes, useLocation, useParams } from "react-router-do
 import { homeFor, useAuth } from "./auth/AuthContext";
 import { startNewChat } from "./hooks/useAssistant";
 import { reindexCorpus } from "./api";
-import { BoltIcon, ChartIcon, ChatIcon, ChatPlusIcon, ClipboardIcon, GridIcon, InboxIcon, RefreshIcon, UploadIcon } from "./components/icons";
+import {
+  BoltIcon,
+  ChartIcon,
+  ChatIcon,
+  ChatPlusIcon,
+  ClipboardIcon,
+  ClockIcon,
+  FileIcon,
+  GridIcon,
+  InboxIcon,
+  RefreshIcon,
+  UploadIcon,
+} from "./components/icons";
 import AppShell, { type AccountAction, type NavItem } from "./components/layout/AppShell";
 import AgentCallsView from "./observability/AgentCallsView";
+import LogsView from "./observability/LogsView";
+import TrafficRequestDetailView from "./observability/TrafficRequestDetailView";
+import TrafficRequestsView from "./observability/TrafficRequestsView";
+import TrafficView from "./observability/TrafficView";
 import CallDetailView from "./observability/CallDetailView";
 import ObservabilityDashboard from "./observability/ObservabilityDashboard";
 import ModelsView from "./observability/ModelsView";
@@ -37,6 +53,8 @@ const ADMIN_NAV: NavItem[] = [
   { to: "/admin/sessions", label: "Sessions", Icon: ChatIcon },
   { to: "/admin/models", label: "Models", Icon: BoltIcon },
   { to: "/admin/uploads", label: "Uploads", Icon: UploadIcon },
+  { to: "/admin/traffic", label: "API Traffic", Icon: ClockIcon },
+  { to: "/admin/logs", label: "Logs", Icon: FileIcon },
 ];
 
 // In the menu that opens from the Relationship Manager's name.
@@ -126,6 +144,10 @@ export default function App() {
         <Route path="models" element={<ModelsView />} />
         <Route path="uploads" element={<UploadsView />} />
         <Route path="uploads/:id" element={<UploadDetailView />} />
+        <Route path="traffic" element={<TrafficView />} />
+        <Route path="traffic/requests" element={<TrafficRequestsView />} />
+        <Route path="traffic/requests/:id" element={<TrafficRequestDetailView />} />
+        <Route path="logs" element={<LogsView />} />
         <Route path="sessions/:id" element={<SessionDetailView />} />
       </Route>
       <Route path="*" element={<Home />} />

@@ -258,6 +258,13 @@ export const ArrowRightIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+/** A long right arrow: open the details. */
+export const LongArrowRightIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M2 12h20M16 6l6 6-6 6" />
+  </svg>
+);
+
 export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="11" cy="11" r="6.5" />

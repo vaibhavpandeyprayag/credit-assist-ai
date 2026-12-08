@@ -1,9 +1,48 @@
-import { getJson } from "../api";
-import type { AgentCalls, CallDetail, ModelUsage, ObservabilitySummary, SessionDetail, SessionRow, UploadDetail, UploadsSummary } from "./types";
+import { getBlob, getJson } from "../api";
+import type {
+  AgentCalls,
+  CallDetail,
+  LogLevelFilter,
+  LogsResult,
+  ModelUsage,
+  ObservabilitySummary,
+  SessionDetail,
+  SessionRow,
+  TrafficRequestDetail,
+  TrafficRequests,
+  TrafficSummary,
+  UploadDetail,
+  UploadsSummary,
+} from "./types";
+
+/** GET /api/observability/traffic: API requests in the last `days` days (0: all time). */
+export const getTraffic = (days: number, signal?: AbortSignal) =>
+  getJson<TrafficSummary>(`/observability/traffic?days=${days}`, "Could not load the API traffic.", signal);
+
+/** GET /api/observability/traffic/requests: the newest API requests in the last `days` days (0: all time). */
+export const getTrafficRequests = (days: number, endpoint: { method: string; route: string } | null, signal?: AbortSignal) =>
+  getJson<TrafficRequests>(
+    `/observability/traffic/requests?days=${days}` +
+      (endpoint ? `&method=${encodeURIComponent(endpoint.method)}&route=${encodeURIComponent(endpoint.route)}` : ""),
+    "Could not load the requests.",
+    signal,
+  );
+
+/** GET /api/observability/traffic/requests/{id}: one API request, its model calls and log entries. */
+export const getTrafficRequest = (id: string, signal?: AbortSignal) =>
+  getJson<TrafficRequestDetail>(`/observability/traffic/requests/${encodeURIComponent(id)}`, "Could not load this request.", signal);
+
+/** GET /api/observability/logs: application logs at `level` or above in the last `days` days (0: all time). */
+export const getLogs = (days: number, level: LogLevelFilter, signal?: AbortSignal) =>
+  getJson<LogsResult>(`/observability/logs?days=${days}&level=${level}`, "Could not load the logs.", signal);
 
 /** GET /api/observability/uploads/{file_id}: one uploaded file, its classification and model calls. */
 export const getUpload = (fileId: string, signal?: AbortSignal) =>
   getJson<UploadDetail>(`/observability/uploads/${encodeURIComponent(fileId)}`, "Could not load this file.", signal);
+
+/** GET /api/observability/uploads/{file_id}/content: the uploaded file itself, to view it. */
+export const getUploadContent = (fileId: string, signal?: AbortSignal) =>
+  getBlob(`/observability/uploads/${encodeURIComponent(fileId)}/content`, "Could not open this file.", signal);
 
 /** GET /api/observability/uploads: uploaded files across sessions in the last `days` days (0: all time). */
 export const getUploads = (days: number, signal?: AbortSignal) =>

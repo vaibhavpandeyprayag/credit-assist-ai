@@ -4,6 +4,7 @@ import { AlertCircleIcon, CheckCircleIcon, FileIcon, RefreshIcon, UploadIcon } f
 import { CARD, ErrorNotice, PageHeader, Skeleton, StatCard, useLoad } from "../components/ui/common";
 import { dateTime } from "../lib/format";
 import { getUploads } from "./api";
+import FileModal from "./FileModal";
 import { RangePicker, RANGES } from "./ObservabilityDashboard";
 import type { UploadedFileRow, UploadsSummary } from "./types";
 import ViewIconLink from "./ViewIconLink";
@@ -83,6 +84,18 @@ export function UploadStatCards({ t }: { t: UploadsSummary["totals"] }) {
       />
       <StatCard
         compact
+        label="Could not be classified"
+        value={int(t.not_ai_classified_files)}
+        hint={
+          t.not_ai_classified_files === 0
+            ? "AI classified every file"
+            : `AI could not classify these${t.set_by_hand_files ? ` · ${int(t.set_by_hand_files)} later set by hand` : ""}`
+        }
+        Icon={AlertCircleIcon}
+        tone={t.not_ai_classified_files ? "amber" : "emerald"}
+      />
+      <StatCard
+        compact
         label="Total size"
         value={bytes(t.bytes)}
         hint={
@@ -95,18 +108,6 @@ export function UploadStatCards({ t }: { t: UploadsSummary["totals"] }) {
           )
         }
         Icon={FileIcon}
-      />
-      <StatCard
-        compact
-        label="Could not be classified"
-        value={int(t.not_ai_classified_files)}
-        hint={
-          t.not_ai_classified_files === 0
-            ? "AI classified every file"
-            : `AI could not classify these${t.set_by_hand_files ? ` · ${int(t.set_by_hand_files)} later set by hand` : ""}`
-        }
-        Icon={AlertCircleIcon}
-        tone={t.not_ai_classified_files ? "amber" : "emerald"}
       />
     </div>
   );
@@ -123,6 +124,8 @@ function Summary({ data }: { data: UploadsSummary }) {
   const t = data.totals;
   const [filter, setFilter] = useState("all");
   const shown = data.files.filter(FILTERS.find((f) => f.id === filter)!.match);
+  const [viewing, setViewing] = useState<UploadedFileRow | null>(null);
+  const closeViewer = useCallback(() => setViewing(null), []);
   const classifiedTypes = data.by_document.map((d) => d.document).filter((name) => name !== "Not classified");
   return (
     <>
@@ -235,7 +238,15 @@ function Summary({ data }: { data: UploadsSummary }) {
               {shown.map((f) => (
                 <tr key={f.file_id} className="align-top">
                   <th scope="row" className={TD + " max-w-xs text-left font-medium"}>
-                    <span className="block truncate" title={f.name}>{f.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setViewing(f)}
+                      aria-haspopup="dialog"
+                      title={`View ${f.name}`}
+                      className="block max-w-full truncate rounded text-left font-medium text-charcoal underline-offset-2 transition hover:text-deep hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
+                    >
+                      {f.name}
+                    </button>
                     <span className={SUB}>
                       {f.type}
                       {f.duplicate && <span className="ml-2 font-semibold text-amber-700">Uploaded more than once</span>}
@@ -265,6 +276,7 @@ function Summary({ data }: { data: UploadsSummary }) {
           </table>
         </div>
       </section>
+      {viewing && <FileModal f={viewing} onClose={closeViewer} />}
     </>
   );
 }

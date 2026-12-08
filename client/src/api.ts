@@ -42,6 +42,13 @@ export async function getJson<T>(path: string, fallback: string, signal?: AbortS
   return res.json() as Promise<T>;
 }
 
+/** GET a file with the bearer token (so it can't be a plain link). */
+export async function getBlob(path: string, fallback: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await send(path, { signal });
+  if (!res.ok) return readError(res, fallback);
+  return res.blob();
+}
+
 // ---------- sign-in ----------
 interface LoginResponse {
   access_token: string;

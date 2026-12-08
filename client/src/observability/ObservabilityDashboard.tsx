@@ -1,10 +1,10 @@
 import { useCallback, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { AlertCircleIcon, BoltIcon, ChartIcon, ChatIcon, ClipboardIcon, ClockIcon, CoinIcon, RefreshIcon } from "../components/icons";
+import { BoltIcon, ChartIcon, ChatIcon, ClipboardIcon, ClockIcon, CoinIcon, RefreshIcon } from "../components/icons";
 import { CARD, ErrorNotice, PageHeader, Skeleton, StatCard, useLoad } from "../components/ui/common";
 import { dateTime } from "../lib/format";
-import { getObservabilitySummary, getUploads } from "./api";
+import { getObservabilitySummary, getTraffic, getUploads } from "./api";
 import { UploadStatCards } from "./UploadsView";
 import { CALL_TYPES, CallSplit, CallTypeLegend } from "./callTypes";
 import ViewIconLink from "./ViewIconLink";
@@ -78,9 +78,13 @@ export default function ObservabilityDashboard() {
   const { load, reload: reloadSummary } = useLoad(fetcher);
   const uploadsFetcher = useCallback((signal: AbortSignal) => getUploads(days, signal), [days]);
   const { load: uploads, reload: reloadUploads } = useLoad(uploadsFetcher);
+  // The total of API calls, the same figure as the API traffic page's Requests card.
+  const trafficFetcher = useCallback((signal: AbortSignal) => getTraffic(days, signal), [days]);
+  const { load: traffic, reload: reloadTraffic } = useLoad(trafficFetcher);
   const reload = () => {
     reloadSummary();
     reloadUploads();
+    reloadTraffic();
   };
 
   return (
@@ -110,6 +114,7 @@ export default function ObservabilityDashboard() {
           data={load.data}
           days={days}
           uploads={uploads.state === "ready" ? <UploadStatCards t={uploads.data.totals} /> : null}
+          apiRequests={traffic.state === "ready" ? traffic.data.totals.requests : null}
         />
       )}
     </div>
@@ -155,7 +160,12 @@ function LoadingView() {
   );
 }
 
-function SummaryView({ data, days, uploads }: { data: ObservabilitySummary; days: number; uploads: ReactNode }) {
+function SummaryView({ data, days, uploads, apiRequests }: {
+  data: ObservabilitySummary;
+  days: number;
+  uploads: ReactNode;
+  apiRequests: number | null; // null while the traffic figures load
+}) {
   const t = data.totals;
   if (t.calls === 0) {
     return (
@@ -172,6 +182,13 @@ function SummaryView({ data, days, uploads }: { data: ObservabilitySummary; days
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          compact
+          label="API Requests"
+          value={apiRequests === null ? "-" : int(apiRequests)}
+          hint="API calls made in this period"
+          Icon={BoltIcon}
+        />
         <StatCard
           compact
           label="Model calls"
@@ -193,22 +210,14 @@ function SummaryView({ data, days, uploads }: { data: ObservabilitySummary; days
         />
         <StatCard
           compact
-          label="Error rate"
-          value={pctText(t.error_rate)}
-          hint={`${int(t.errors)} of ${int(t.calls)} calls failed`}
-          Icon={AlertCircleIcon}
-          tone={t.error_rate >= 0.05 ? "red" : t.error_rate > 0 ? "amber" : "emerald"}
-        />
-        <StatCard
-          compact
-          label="Avg latency"
+          label="LLM avg latency"
           value={ms(t.llm_avg_latency_ms)}
           hint="Successful LLM calls (streamed: to first chunk; embedding excluded)"
           Icon={ClockIcon}
         />
         <StatCard
           compact
-          label="Cost (USD)"
+          label="LLM Cost (USD)"
           value={usd(t.cost_usd)}
           hint={`${tokens(t.input_tokens)} in · ${tokens(t.output_tokens)} out tokens`}
           Icon={CoinIcon}

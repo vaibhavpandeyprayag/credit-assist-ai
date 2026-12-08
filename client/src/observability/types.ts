@@ -208,3 +208,69 @@ export interface UploadDetail {
   ai_classified: boolean;
   calls: SessionCall[]; // the classification and extraction calls that read the file
 }
+
+/** Totals for a group of API requests. */
+export interface TrafficTotals {
+  requests: number;
+  client_errors: number; // 4xx
+  server_errors: number; // 5xx
+  no_response: number; // the client left before the response started
+  avg_ms: number | null; // null when there are no requests yet
+  max_ms: number | null;
+  last_at: string | null;
+}
+
+/** GET /api/observability/traffic: API requests in the period. */
+export interface TrafficSummary {
+  days: number;
+  truncated: boolean;
+  totals: TrafficTotals;
+  endpoints: (TrafficTotals & { method: string; route: string })[];
+  recent_failures: { at: string; method: string; route: string; status: number | null; duration_ms: number | null }[];
+}
+
+export type LogLevelFilter = "info" | "warning" | "error";
+
+/** GET /api/observability/logs: application logs, newest first. */
+export interface LogsResult {
+  days: number;
+  level: LogLevelFilter;
+  counts: Record<string, number>; // by level name, in the period
+  total: number; // logs matching the filter
+  logs: { id: string; at: string; level: string; logger: string; message: string; trace: string | null; where: string | null }[];
+}
+
+/** GET /api/observability/traffic/requests: the newest API requests. */
+export interface TrafficRequests {
+  days: number;
+  method: string | null; // set when the list is one endpoint's
+  route: string | null;
+  total: number; // requests in the period (the list may be shorter)
+  requests: { id: string; at: string; method: string; route: string; status: number | null; duration_ms: number | null }[];
+}
+
+/** GET /api/observability/traffic/requests/{id}: one API request. Fields after `duration_ms` are absent for
+ *  requests recorded before they were saved. */
+export interface TrafficRequestDetail {
+  id: string;
+  at: string;
+  method: string;
+  route: string;
+  matched: boolean; // a route of the app matched the address
+  status: number | null;
+  duration_ms: number | null;
+  kind: "ok" | "client_error" | "server_error" | "no_response";
+  request_id?: string;
+  path?: string;
+  query?: string | null;
+  user?: string | null;
+  role?: string | null;
+  request_bytes?: number | null;
+  response_bytes?: number;
+  user_agent?: string | null;
+  // Headers (secrets masked) and body as text (JSON secrets masked; files and binary only described; long bodies cut).
+  request?: { headers: Record<string, string>; body: string | null };
+  response?: { headers: Record<string, string>; body: string | null };
+  calls: SessionCall[]; // model calls made while handling the request
+  logs: LogsResult["logs"]; // log entries written while handling it
+}

@@ -87,6 +87,7 @@ class Call:
         self.agent = context.caller_agent()
         self.session_id = context.current_session()
         self.turn = context.current_turn()
+        self.request_id = context.current_request()  # the API request it was made for, if any
         self.prompt = prompt_of(messages)
         self.input_tokens: int | None = None
         self.cached_tokens: int | None = None
@@ -150,7 +151,8 @@ async def track(kind: Kind, model: str, name: str | None = None,
     finally:
         save({
             "at": datetime.now(timezone.utc), "kind": call.kind, "model": call.model, "name": call.name,
-            "agent": call.agent, "session_id": call.session_id, "turn": call.turn, "status": status, "error": error,
+            "agent": call.agent, "session_id": call.session_id, "turn": call.turn, "request_id": call.request_id,
+            "status": status, "error": error,
             "response_name": response_name, "status_code": status_code,
             "latency_ms": round((time.perf_counter() - started) * 1000, 1),
             "first_chunk_ms": call.first_chunk_ms,  # streamed calls only; None otherwise
@@ -248,4 +250,6 @@ def forget_session(session_id: str) -> int:
     r = collection(LLM_CALLS).update_many(
         {"session_id": session_id},
         {"$set": {"prompt": [], "prompt_preview": "[conversation deleted]", "response": None, "raw_response": None}})
+    from app.observability import traffic  # its API requests' contents can hold the same data
+    traffic.forget_session(session_id)
     return r.modified_count

@@ -6,6 +6,11 @@
     GET /api/observability/models?days=7                            each model's usage, cost and price
     GET /api/observability/uploads?days=7                           uploaded files: statistics and the list
     GET /api/observability/uploads/{file_id}                        one file, its classification and model calls
+    GET /api/observability/uploads/{file_id}/content                the file's bytes, to view it
+    GET /api/observability/traffic?days=7                           API requests: totals, by endpoint, failures
+    GET /api/observability/traffic/requests?days=7[&method=&route=] the newest requests (of one endpoint), one row each
+    GET /api/observability/traffic/requests/{id}                    one request, its model calls and log entries
+    GET /api/observability/logs?days=7&level=info&limit=200         application logs, newest first
     GET /api/observability/sessions                                 conversations with their model usage
     GET /api/observability/sessions/{id}                            one conversation with its calls by turn
 """
@@ -13,11 +18,14 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
+from gridfs.errors import NoFile
 
 from app.api.auth import require_role
-from app.observability import report, sessions, uploads
+from app.observability import logs, report, sessions, traffic, uploads
+from app.services import files
 
 router = APIRouter(prefix="/api/observability", tags=["observability"], dependencies=[Depends(require_role("admin"))])
 
@@ -51,6 +59,47 @@ async def upload_detail(file_id: str = Path(pattern=r"^[0-9a-f]{32}$")) -> dict[
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found.")
     return detail
+
+
+@router.get("/uploads/{file_id}/content")
+async def upload_content(file_id: str = Path(pattern=r"^[0-9a-f]{32}$")) -> Response:
+    record = await asyncio.to_thread(files.get, file_id)
+    if record is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found.")
+    try:
+        data = await asyncio.to_thread(files.data, record)
+    except NoFile:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "The file's contents are no longer stored.") from None
+    return Response(data, media_type=record.get("content_type") or "application/octet-stream", headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(record.get('name') or 'file')}",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
+@router.get("/traffic")
+async def traffic_summary(request: Request, days: int = Query(7, ge=0, le=3650)) -> dict[str, Any]:
+    return await asyncio.to_thread(traffic.summary, days, traffic.api_routes(request.app))
+
+
+@router.get("/traffic/requests")
+async def traffic_requests(days: int = Query(7, ge=0, le=3650),
+                           limit: int = Query(traffic.MAX_LISTED, ge=1, le=traffic.MAX_LISTED),
+                           method: str | None = Query(None, pattern=r"^[A-Z]{3,7}$"),
+                           route: str | None = Query(None, max_length=300)) -> dict[str, Any]:
+    return await asyncio.to_thread(traffic.requests_list, days, limit, method, route)
+
+
+@router.get("/traffic/requests/{req_id}")
+async def traffic_request(req_id: str = Path(pattern=r"^[0-9a-f]{24}$")) -> dict[str, Any]:
+    detail = await asyncio.to_thread(traffic.request_detail, req_id)
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Request not found.")
+    return detail
+
+
+@router.get("/logs")
+async def logs_list(days: int = Query(7, ge=0, le=3650), level: str = Query("info", pattern=r"^(info|warning|error)$"),
+                    limit: int = Query(200, ge=1, le=logs.MAX_LOGS)) -> dict[str, Any]:
+    return await asyncio.to_thread(logs.recent, days, level, limit)
 
 
 @router.get("/sessions")

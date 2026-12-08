@@ -7,5 +7,7 @@
     report.py    the dashboard summary (by agent, by application)
     sessions.py  conversations with their usage, and one conversation turn by turn
     uploads.py   statistics of the files uploaded across sessions
+    traffic.py   one record per API request (middleware) and its summary
+    logs.py      application logs saved in the database, and the latest ones
     api.py       the Admin-only endpoints under /api/observability
 """

@@ -1,9 +1,11 @@
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { CARD, ErrorNotice, PageHeader, Skeleton, useLoad } from "../components/ui/common";
+import { EyeIcon } from "../components/icons";
+import { CARD, ErrorNotice, Skeleton, useLoad } from "../components/ui/common";
 import { dateTime, pct } from "../lib/format";
 import { getUpload } from "./api";
 import { OutcomePill } from "./CallsTable";
+import FileModal from "./FileModal";
 import { callPath } from "./ObservabilityDashboard";
 import type { UploadDetail } from "./types";
 import { bytes } from "./UploadsView";
@@ -38,23 +40,38 @@ function Detail({ f }: { f: UploadDetail }) {
   const location = useLocation();
   const here = location.pathname + location.search; // where a call's Back link returns
   const textPages = f.pages.filter((p) => p.source === "text").length;
+  const [viewing, setViewing] = useState(false);
+  const closeViewer = useCallback(() => setViewing(false), []);
 
   return (
     <>
-      <PageHeader
-        eyebrow={`Uploaded file · ${f.type}`}
-        title={f.name}
-        subtitle={
-          <span
-            className={
-              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 " +
-              (f.ai_classified ? "bg-emerald-50 text-emerald-800 ring-emerald-200" : "bg-amber-50 text-amber-800 ring-amber-200")
-            }
-          >
-            {f.ai_classified ? "Classified by AI" : "Could not be classified by AI"}
-          </span>
-        }
-      />
+      {/* Not the shared PageHeader: the title is smaller on small screens and the View button stays beside it. */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Uploaded file · {f.type}</p>
+          <h1 className="mt-1 break-words text-lg font-semibold tracking-tight text-charcoal sm:text-2xl lg:text-[28px]">{f.name}</h1>
+          <p className="mt-1.5 text-sm text-charcoal/60">
+            <span
+              className={
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 " +
+                (f.ai_classified ? "bg-emerald-50 text-emerald-800 ring-emerald-200" : "bg-amber-50 text-amber-800 ring-amber-200")
+              }
+            >
+              {f.ai_classified ? "Classified by AI" : "Could not be classified by AI"}
+            </span>
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setViewing(true)}
+          aria-haspopup="dialog"
+          className="mt-5 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold text-charcoal transition hover:border-primary hover:text-deep focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
+        >
+          <EyeIcon width={16} height={16} aria-hidden /> View
+          <span className="sr-only"> {f.name}</span>
+        </button>
+      </div>
+      {viewing && <FileModal f={f} onClose={closeViewer} />}
 
       <section aria-label="File details" className={CARD + " grid gap-x-8 gap-y-4 p-5 sm:grid-cols-2 lg:grid-cols-4"}>
         <Field label="Uploaded by" value={f.owner ? `${f.owner}${f.owner_role ? ` (${f.owner_role.toUpperCase()})` : ""}` : "-"} />

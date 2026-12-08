@@ -12,6 +12,13 @@ from contextvars import ContextVar
 
 _session: ContextVar[str | None] = ContextVar("observability_session", default=None)
 _turn: ContextVar[int | None] = ContextVar("observability_turn", default=None)
+# The API request being handled (set by traffic.TrafficMiddleware); model calls and logs made while handling
+# it carry its id, so the request's details page can list them.
+request_id: ContextVar[str | None] = ContextVar("observability_request", default=None)
+
+
+def current_request() -> str | None:
+    return request_id.get()
 
 AGENTS_PREFIX = "app.agents."
 SKIP = ("app.llm", "app.observability", "app.rag.retriever", "app.rag.store", "contextlib", "asyncio")

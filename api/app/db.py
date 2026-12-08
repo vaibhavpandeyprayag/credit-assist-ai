@@ -1,5 +1,5 @@
 """MongoDB Atlas. The only collections: policy_chunks, sessions, files (+ GridFS bucket "files"), applications,
-users, llm_calls."""
+users, llm_calls, api_requests, app_logs."""
 from functools import lru_cache
 
 from gridfs import GridFSBucket
@@ -15,6 +15,8 @@ FILES = "files"
 APPLICATIONS = "applications"
 USERS = "users"
 LLM_CALLS = "llm_calls"  # one record per LLM call attempt (app/observability)
+API_REQUESTS = "api_requests"  # one record per API request (app/observability/traffic.py)
+APP_LOGS = "app_logs"  # application logs, INFO and above (app/observability/logs.py)
 
 
 @lru_cache
@@ -27,7 +29,7 @@ def get_db() -> Database:
 
 
 def collection(name: str) -> Collection:
-    if name not in (POLICY_CHUNKS, SESSIONS, FILES, APPLICATIONS, USERS, LLM_CALLS):
+    if name not in (POLICY_CHUNKS, SESSIONS, FILES, APPLICATIONS, USERS, LLM_CALLS, API_REQUESTS, APP_LOGS):
         raise ValueError(f"Collection {name!r} is not part of the data model.")
     return get_db()[name]
 

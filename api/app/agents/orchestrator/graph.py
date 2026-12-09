@@ -845,7 +845,10 @@ async def edit_node(state: AppState) -> dict[str, Any]:
         ui.block(details_table(spec, state.collected_details))
         return {"pending_step": "edit_details", "turn": CONSUMED, "next": None}
     if step == "documents":
-        return {"extracted_facts": {}, "eligibility_result": None, "turn": CONSUMED, "next": "requirements"}
+        # A fresh set of documents: the earlier files and their assignments are dropped from the application (so
+        # new uploads replace them, and the progress counts only the new ones), with everything read from them.
+        return {"uploaded_files": [], "assignments": [], "statements": [], "face_match": None, "extracted_facts": {},
+                "external_data": {}, "eligibility_result": None, "turn": CONSUMED, "next": "requirements"}
     if step == "extract":
         return {"eligibility_result": None, "pending_step": "extract", "turn": CONSUMED, "next": "extract"}
     ui.say("What would you like to change?")

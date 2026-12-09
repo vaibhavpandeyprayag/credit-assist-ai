@@ -1,7 +1,10 @@
-import { getBlob, getJson } from "../api";
+import { getBlob, getJson, postJson } from "../api";
 import type {
   AgentCalls,
   CallDetail,
+  EvalJob,
+  EvalRunDetail,
+  EvalRuns,
   LogLevelFilter,
   LogsResult,
   ModelUsage,
@@ -77,5 +80,25 @@ export const getAgentCalls = (agent: string, days: number, signal?: AbortSignal)
   getJson<AgentCalls>(
     `/observability/agents/${encodeURIComponent(agent)}/calls?days=${days}`,
     "Could not load the calls.",
+    signal,
+  );
+
+/** GET /api/observability/evals/{eval}/runs: the eval's saved runs and the run started from the page. */
+export const getEvalRuns = (evalId: string, signal?: AbortSignal) =>
+  getJson<EvalRuns>(`/observability/evals/${encodeURIComponent(evalId)}/runs`, "Could not load the runs.", signal);
+
+/** POST /api/observability/evals/{eval}/run: run the eval in the background (409 while it runs). */
+export const startEval = (evalId: string) =>
+  postJson<{ job: EvalJob }>(`/observability/evals/${encodeURIComponent(evalId)}/run`, "Could not start the eval.");
+
+/** GET /api/observability/evals/{eval}/job: progress of the run started from the page. */
+export const getEvalJob = (evalId: string, signal?: AbortSignal) =>
+  getJson<{ job: EvalJob | null }>(`/observability/evals/${encodeURIComponent(evalId)}/job`, "Could not load the progress.", signal);
+
+/** GET /api/observability/evals/{eval}/runs/{run_id}: one saved run with every case. */
+export const getEvalRun = (evalId: string, runId: string, signal?: AbortSignal) =>
+  getJson<EvalRunDetail>(
+    `/observability/evals/${encodeURIComponent(evalId)}/runs/${encodeURIComponent(runId)}`,
+    "Could not load this run.",
     signal,
   );

@@ -274,3 +274,94 @@ export interface TrafficRequestDetail {
   calls: SessionCall[]; // model calls made while handling the request
   logs: LogsResult["logs"]; // log entries written while handling it
 }
+
+/** One score of an eval run, with its threshold (`at_most`: a count that must not exceed it). */
+export interface EvalScore {
+  name: string;
+  value: number;
+  threshold: number | null;
+  at_most: boolean;
+  ok: boolean | null;
+}
+
+/** One eval in one saved run (from the Evals page or `python -m evals.run`). */
+export interface EvalRun {
+  run_id: string; // e.g. "router_intents-20261209T070505Z"
+  eval_id: string;
+  eval_name: string;
+  source: "page" | "cli"; // started from the Evals page or `python -m evals.run`
+  started_by: string | null; // the admin who started it from the page
+  started_at: string;
+  finished_at: string;
+  duration_ms: number;
+  fresh: boolean; // the specs were compiled again (false: the cached specs were graded)
+  passed: boolean;
+  scores: EvalScore[];
+}
+
+/** A run started from the Evals page, while it runs and after it ends. */
+export interface EvalJob {
+  eval: string;
+  status: "running" | "done" | "error";
+  started_at: string;
+  finished_at: string | null;
+  done: number;
+  total: number | null; // known after the first case
+  steps: { label: string; ok: boolean; detail: string }[]; // one per case, in order
+  run_id: string | null; // the saved run, once done
+  passed: boolean | null;
+  error: string | null;
+}
+
+/** GET /api/observability/evals/{eval}/runs: one eval's saved runs (newest first) and its page run. */
+export interface EvalRuns {
+  runs: EvalRun[];
+  job: EvalJob | null;
+}
+
+/** A router eval case with the router's answer. */
+export interface RouterEvalCase {
+  message: string;
+  step: string | null;
+  expected: string;
+  got: string;
+  ok: boolean;
+  key?: string; // typed commands: the expected detail key
+  got_key?: string | null;
+}
+
+/** One rule of a compiler eval case: the compiled rule against the policy, and its threshold checks. */
+export interface CompilerRuleResult {
+  rule_id: string;
+  status: "ok" | "wrong" | "missing" | "unexpected"; // unexpected: compiled although not expected
+  text: string | null;
+  condition: string | null; // null when the rule was not compiled
+  outcome: string | null;
+  expected_outcome: string | null;
+  waivable: boolean | null;
+  expected_waivable: boolean | null;
+  probes: { inputs: Record<string, unknown>; expected: boolean; got: boolean | string; ok: boolean }[];
+}
+
+/** One case of a saved run: a compiler case has the counts (and, in newer runs, every rule); the router's one
+ *  case has every message. */
+export interface EvalCase {
+  case?: string | null;
+  error?: string | null;
+  failures: string[];
+  expected?: number;
+  present?: number;
+  outcome_ok?: number;
+  waivable_ok?: number;
+  probes?: number;
+  probes_ok?: number;
+  unexpected?: string[];
+  rules?: CompilerRuleResult[];
+  intents?: RouterEvalCase[];
+  typed?: RouterEvalCase[];
+}
+
+/** GET /api/observability/evals/{eval}/runs/{file}: one saved run with every case. */
+export interface EvalRunDetail extends EvalRun {
+  cases: EvalCase[];
+}

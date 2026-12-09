@@ -8,6 +8,7 @@ import {
   ChartIcon,
   ChatIcon,
   ChatPlusIcon,
+  CheckCircleIcon,
   ClipboardIcon,
   ClockIcon,
   FileIcon,
@@ -18,6 +19,7 @@ import {
 } from "./components/icons";
 import AppShell, { type AccountAction, type NavItem } from "./components/layout/AppShell";
 import AgentCallsView from "./observability/AgentCallsView";
+import EvalsView from "./observability/EvalsView";
 import LogsView from "./observability/LogsView";
 import TrafficRequestDetailView from "./observability/TrafficRequestDetailView";
 import TrafficRequestsView from "./observability/TrafficRequestsView";
@@ -55,6 +57,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: "/admin/uploads", label: "Uploads", Icon: UploadIcon },
   { to: "/admin/traffic", label: "API Traffic", Icon: ClockIcon },
   { to: "/admin/logs", label: "Logs", Icon: FileIcon },
+  { to: "/admin/evals", label: "Evals", Icon: CheckCircleIcon },
 ];
 
 // In the menu that opens from the Relationship Manager's name.
@@ -148,6 +151,7 @@ export default function App() {
         <Route path="traffic/requests" element={<TrafficRequestsView />} />
         <Route path="traffic/requests/:id" element={<TrafficRequestDetailView />} />
         <Route path="logs" element={<LogsView />} />
+        <Route path="evals" element={<EvalsView />} />
         <Route path="sessions/:id" element={<SessionDetailView />} />
       </Route>
       <Route path="*" element={<Home />} />

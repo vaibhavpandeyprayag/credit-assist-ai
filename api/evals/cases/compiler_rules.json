@@ -1,0 +1,116 @@
+{
+  "about": "Expected eligibility rules per (product, category), from the rule tables in section 4 of the indexed policies corpus/IndexedPolicyDocs/P01 and P02 (POLICY_DIR). Each probe gives raw inputs and whether the compiled rule must pass (true) or not (false). 'absent' rules do not apply to the category and must not be compiled.",
+  "thresholds": {"rule_recall": 1.0, "outcome_accuracy": 1.0, "waivable_accuracy": 1.0, "probe_accuracy": 1.0, "unexpected_rules": 0},
+  "cases": [
+    {
+      "product_id": "home_loan",
+      "category": "Salaried",
+      "absent": ["HL-ELG-03", "HL-ELG-08"],
+      "rules": [
+        {"rule_id": "HL-ELG-01", "outcome": "Fail", "waivable": false, "probes": [
+          [{"applicant_age_years": 21}, true], [{"applicant_age_years": 20}, false]]},
+        {"rule_id": "HL-ELG-02", "outcome": "Fail", "waivable": false, "probes": [
+          [{"applicant_age_years": 60}, true], [{"applicant_age_years": 61}, false]]},
+        {"rule_id": "HL-ELG-04", "outcome": "Fail", "waivable": true, "probes": [
+          [{"applicant_age_years": 50, "requested_tenure_months": 240}, true],
+          [{"applicant_age_years": 51, "requested_tenure_months": 240}, false]]},
+        {"rule_id": "HL-ELG-05", "outcome": "Fail", "waivable": false, "probes": [
+          [{"nmi_monthly_inr": 25000}, true], [{"nmi_monthly_inr": 24999}, false]]},
+        {"rule_id": "HL-ELG-06", "outcome": "Fail", "waivable": true, "probes": [
+          [{"total_experience_years": 2}, true], [{"total_experience_years": 1.9}, false]]},
+        {"rule_id": "HL-ELG-07", "outcome": "Fail", "waivable": true, "probes": [
+          [{"current_employment_years": 1}, true], [{"current_employment_years": 0.9}, false]]},
+        {"rule_id": "HL-ELG-09", "outcome": "Fail", "waivable": false, "probes": [
+          [{"proposed_loan_inr": 500000}, true], [{"proposed_loan_inr": 499999}, false]]},
+        {"rule_id": "HL-ELG-10", "outcome": "Fail", "waivable": false, "probes": [
+          [{"proposed_loan_inr": 50000000}, true], [{"proposed_loan_inr": 50000001}, false]]},
+        {"rule_id": "HL-ELG-11", "outcome": "Fail", "waivable": true, "probes": [
+          [{"requested_tenure_months": 360}, true], [{"requested_tenure_months": 361}, false]]},
+        {"rule_id": "HL-ELG-12", "outcome": "Fail", "waivable": false, "probes": [
+          [{"dpd_30plus_count_12m": 0}, true], [{"dpd_30plus_count_12m": 1}, false]]},
+        {"rule_id": "HL-ELG-13", "outcome": "Fail", "waivable": false, "probes": [
+          [{"bureau_status_code": "clean"}, true], [{"bureau_status_code": "written-off"}, false],
+          [{"bureau_status_code": "suit-filed"}, false]]},
+        {"rule_id": "HL-ELG-14", "outcome": "Fail", "waivable": true, "probes": [
+          [{"bureau_score": 700}, true], [{"bureau_score": 699}, false]]},
+        {"rule_id": "HL-ELG-15", "outcome": "Refer", "waivable": true, "probes": [
+          [{"bureau_score": 700}, true], [{"bureau_score": 699}, false]]},
+        {"rule_id": "HL-ELG-16", "outcome": "Fail", "waivable": true, "probes": [
+          [{"nmi_monthly_inr": 40000, "foir_pct": 50}, true], [{"nmi_monthly_inr": 40000, "foir_pct": 51}, false],
+          [{"nmi_monthly_inr": 80000, "foir_pct": 55}, true], [{"nmi_monthly_inr": 80000, "foir_pct": 56}, false],
+          [{"nmi_monthly_inr": 150000, "foir_pct": 60}, true], [{"nmi_monthly_inr": 150000, "foir_pct": 61}, false]]},
+        {"rule_id": "HL-ELG-17", "outcome": "Fail", "waivable": true, "probes": [
+          [{"property_value_for_ltv_inr": 2500000, "ltv_pct": 90}, true],
+          [{"property_value_for_ltv_inr": 2500000, "ltv_pct": 91}, false],
+          [{"property_value_for_ltv_inr": 6000000, "ltv_pct": 80}, true],
+          [{"property_value_for_ltv_inr": 6000000, "ltv_pct": 81}, false],
+          [{"property_value_for_ltv_inr": 9000000, "ltv_pct": 75}, true],
+          [{"property_value_for_ltv_inr": 9000000, "ltv_pct": 76}, false]]},
+        {"rule_id": "HL-ELG-18", "outcome": "Fail", "waivable": false, "probes": [
+          [{"stressed_emi_inr": 30000, "max_eligible_emi_inr": 30000}, true],
+          [{"stressed_emi_inr": 30001, "max_eligible_emi_inr": 30000}, false]]},
+        {"rule_id": "HL-ELG-19", "outcome": "Fail", "waivable": false, "probes": [
+          [{"hl_title_status": "clear"}, true], [{"hl_title_status": "defective"}, false]]},
+        {"rule_id": "HL-ELG-20", "outcome": "Fail", "waivable": false, "probes": [
+          [{"property_type": "Under construction", "hl_plan_approval_status": "Yes"}, true],
+          [{"property_type": "Under construction", "hl_plan_approval_status": "No"}, false],
+          [{"property_type": "Completed"}, true]]},
+        {"rule_id": "HL-ELG-21", "outcome": "Fail", "waivable": false, "probes": [
+          [{"end_use_status": "Clear"}, true], [{"end_use_status": "Prohibited"}, false]]},
+        {"rule_id": "HL-ELG-22", "outcome": "Fail", "waivable": false, "probes": [
+          [{"co_applicant_consent_status": "Yes"}, true], [{"co_applicant_consent_status": "No"}, false]]}
+      ]
+    },
+    {
+      "product_id": "personal_loan",
+      "category": "Salaried",
+      "absent": [],
+      "rules": [
+        {"rule_id": "PL-ELG-01", "outcome": "Fail", "waivable": false, "probes": [
+          [{"employment_type": "Salaried"}, true]]},
+        {"rule_id": "PL-ELG-02", "outcome": "Fail", "waivable": false, "probes": [
+          [{"applicant_age_years": 21}, true], [{"applicant_age_years": 20}, false]]},
+        {"rule_id": "PL-ELG-03", "outcome": "Fail", "waivable": false, "probes": [
+          [{"applicant_age_years": 58}, true], [{"applicant_age_years": 59}, false]]},
+        {"rule_id": "PL-ELG-04", "outcome": "Fail", "waivable": false, "probes": [
+          [{"pl_negative_employer_list_status": "No"}, true], [{"pl_negative_employer_list_status": "Yes"}, false]]},
+        {"rule_id": "PL-ELG-05", "outcome": "Refer", "waivable": true, "probes": [
+          [{"pl_employer_category_code": "Corp B"}, true], [{"pl_employer_category_code": "Corp D"}, false]]},
+        {"rule_id": "PL-ELG-06", "outcome": "Fail", "waivable": false, "probes": [
+          [{"nmi_monthly_inr": 30000, "pl_employer_category_code": "Corp B"}, true],
+          [{"nmi_monthly_inr": 29999, "pl_employer_category_code": "Corp B"}, false],
+          [{"nmi_monthly_inr": 20000, "pl_employer_category_code": "Govt/PSU"}, true],
+          [{"nmi_monthly_inr": 24999, "pl_employer_category_code": "Corp A"}, false]]},
+        {"rule_id": "PL-ELG-07", "outcome": "Fail", "waivable": true, "probes": [
+          [{"bureau_score": 725, "pl_employer_category_code": "Corp C"}, true],
+          [{"bureau_score": 724, "pl_employer_category_code": "Corp C"}, false],
+          [{"bureau_score": 700, "pl_employer_category_code": "Corp A"}, true]]},
+        {"rule_id": "PL-ELG-08", "outcome": "Fail", "waivable": false, "probes": [
+          [{"dpd_30plus_count_12m": 0}, true], [{"dpd_30plus_count_12m": 1}, false]]},
+        {"rule_id": "PL-ELG-09", "outcome": "Fail", "waivable": false, "probes": [
+          [{"bureau_status_code": "clean"}, true], [{"bureau_status_code": "settled"}, false]]},
+        {"rule_id": "PL-ELG-10", "outcome": "Refer", "waivable": true, "probes": [
+          [{"bureau_score": 700}, true], [{"bureau_score": 699}, false]]},
+        {"rule_id": "PL-ELG-11", "outcome": "Fail", "waivable": false, "probes": [
+          [{"proposed_loan_inr": 50000}, true], [{"proposed_loan_inr": 49999}, false]]},
+        {"rule_id": "PL-ELG-12", "outcome": "Fail", "waivable": false, "probes": [
+          [{"proposed_loan_inr": 2500000}, true], [{"proposed_loan_inr": 2500001}, false]]},
+        {"rule_id": "PL-ELG-13", "outcome": "Fail", "waivable": false, "probes": [
+          [{"proposed_loan_inr": 600000, "nmi_monthly_inr": 30000}, true],
+          [{"proposed_loan_inr": 600001, "nmi_monthly_inr": 30000}, false]]},
+        {"rule_id": "PL-ELG-14", "outcome": "Fail", "waivable": false, "probes": [
+          [{"requested_tenure_months": 12}, true], [{"requested_tenure_months": 11}, false]]},
+        {"rule_id": "PL-ELG-15", "outcome": "Fail", "waivable": true, "probes": [
+          [{"requested_tenure_months": 84}, true], [{"requested_tenure_months": 85}, false]]},
+        {"rule_id": "PL-ELG-16", "outcome": "Fail", "waivable": true, "probes": [
+          [{"foir_pct": 50}, true], [{"foir_pct": 50.5}, false]]},
+        {"rule_id": "PL-ELG-17", "outcome": "Refer", "waivable": false, "probes": [
+          [{"salary_credit_variance_pct": 10}, true], [{"salary_credit_variance_pct": 10.5}, false]]},
+        {"rule_id": "PL-ELG-18", "outcome": "Fail", "waivable": false, "probes": [
+          [{"bureau_consent_status": "Yes"}, true], [{"bureau_consent_status": "No"}, false]]},
+        {"rule_id": "PL-ELG-19", "outcome": "Fail", "waivable": false, "probes": [
+          [{"application_declaration_status": "Yes"}, true], [{"application_declaration_status": "No"}, false]]}
+      ]
+    }
+  ]
+}

@@ -13,18 +13,22 @@
     GET /api/observability/logs?days=7&level=info&limit=200         application logs, newest first
     GET /api/observability/sessions                                 conversations with their model usage
     GET /api/observability/sessions/{id}                            one conversation with its calls by turn
+    GET /api/observability/evals/{eval_id}/runs                     one eval's saved runs and its page run
+    POST /api/observability/evals/{eval_id}/run                     run one eval in the background (409 if running)
+    GET /api/observability/evals/{eval_id}/job                      progress of the run started from the page
+    GET /api/observability/evals/{eval_id}/runs/{run_id}            one saved run of one eval, with every case
 """
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from gridfs.errors import NoFile
 
 from app.api.auth import require_role
-from app.observability import logs, report, sessions, traffic, uploads
+from app.observability import evals, logs, report, sessions, traffic, uploads
 from app.services import files
 
 router = APIRouter(prefix="/api/observability", tags=["observability"], dependencies=[Depends(require_role("admin"))])
@@ -119,3 +123,32 @@ async def session(session_id: str = Path(pattern=r"^[A-Za-z0-9_-]{8,64}$")) -> d
 async def agent_calls(agent: str = Path(pattern=r"^[a-z0-9_]{1,40}$"), days: int = Query(7, ge=0, le=3650),
                       limit: int = Query(200, ge=1, le=report.MAX_LIST)) -> dict[str, Any]:
     return await asyncio.to_thread(report.calls_of, agent, days, limit)
+
+
+EvalId = Annotated[str, Path(pattern="^(" + "|".join(evals.EVAL_IDS) + ")$")]
+
+
+@router.get("/evals/{eval_id}/runs")
+async def eval_runs(eval_id: EvalId) -> dict[str, Any]:
+    return await asyncio.to_thread(evals.runs, eval_id)
+
+
+@router.post("/evals/{eval_id}/run", status_code=status.HTTP_202_ACCEPTED)
+async def eval_run(eval_id: EvalId, user: dict[str, Any] = Depends(require_role("admin"))) -> dict[str, Any]:
+    try:
+        return {"job": evals.start(eval_id, user["username"])}
+    except evals.AlreadyRunning:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This eval is already running.") from None
+
+
+@router.get("/evals/{eval_id}/job")
+async def eval_job(eval_id: EvalId) -> dict[str, Any]:
+    return {"job": evals.job(eval_id)}
+
+
+@router.get("/evals/{eval_id}/runs/{run_id}")
+async def eval_run_detail(eval_id: EvalId, run_id: str = Path(pattern=evals.RUN_ID_PATTERN)) -> dict[str, Any]:
+    detail = await asyncio.to_thread(evals.run_detail, eval_id, run_id)
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Eval run not found.")
+    return detail
